@@ -8,7 +8,7 @@ list. The docs below go deeper. They're grouped by who they're for.
 | Doc | For | What's in it |
 | --- | --- | --- |
 | [Features: an overview for leaders](FEATURES-FOR-EXECS.md) | non-technical readers | the problem CDE addresses, what it does, and what's next, in plain language |
-| [Features](FEATURES-FOR-DEVELOERs.md) | developers evaluating CDE | each capability with short code examples: declarative fields, code modules, per-customer installs, testing |
+| [Features](FEATURES-FOR-DEVELOPERS.md) | developers evaluating CDE | each capability with short code examples: declarative fields, code modules, per-customer installs, testing |
 | [Phase 1 findings](findings.md) | anyone deciding what's next | what worked, where it was awkward, and recommended next steps |
 
 ## Get started

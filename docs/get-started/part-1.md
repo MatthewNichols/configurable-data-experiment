@@ -9,8 +9,8 @@ that rents out apartments. By the end you will have:
 
 You won't touch any core code. Everything goes in `customers/harbor/`.
 
-Part 2 picks up where this leaves off. The customer asks for a handful of small changes, and you make them
-with extension fields (JSONB) instead of new tables.
+A planned part 2 (not written yet) will pick up where this leaves off. The customer asks for a handful of small
+changes, and you make them with extension fields (JSONB) instead of new tables.
 
 > **Before you start:** you need Node 22+, Yarn, and Docker running. From the repo root, run `yarn install`
 > once. You do **not** need Postgres installed. Everything database-related runs in containers.
@@ -48,7 +48,7 @@ Create `customers/harbor/compose.override.yml`:
 name: cde-harbor
 services:
   db:
-    ports: ["${DB_PORT:-5435}:5432"]
+    ports: ["${DB_PORT:-5436}:5432"]
   migrate:
     build: { args: { CUSTOMER: harbor } }
     image: cde/harbor:latest
@@ -58,7 +58,7 @@ services:
     ports: ["${APP_PORT:-8084}:3000"]
 ```
 
-The demo installs already use ports 8081–8083 and 5432–5434, so Harbor gets 8084 and 5435.
+The demo installs already use ports 8081–8083 and 5433–5435, so Harbor gets 8084 and 5436.
 
 Every install keeps its own migration history, so create its first migration:
 
@@ -364,7 +364,8 @@ yarn typecheck
 ```
 
 **Migrations.** This confirms the committed migrations match what the config now assembles. CI runs it for
-every customer, so a forgotten `yarn cde migrate` fails there instead of in production:
+every customer in the `matrix.customer` list in `.github/workflows/ci.yml`. Add `harbor` to that list, and a
+forgotten `yarn cde migrate` fails there instead of in production:
 
 ```bash
 yarn cde migrate-check harbor
@@ -376,9 +377,11 @@ yarn cde migrate-check harbor
 ```
 
 **End-to-end.** The shared e2e suite is generated from the registry. You haven't written a test yet, but it
-already creates, views, edits, searches, filters and deletes Units and Vendors through the UI:
+already creates, views, edits, searches, filters and deletes Units and Vendors through the UI. Playwright needs
+its browser installed once per machine (and again after a Playwright upgrade):
 
 ```bash
+yarn playwright install chromium
 yarn test:e2e harbor
 ```
 
@@ -452,5 +455,5 @@ When to run what:
 In the README's extensibility diagram, you used `customer.config.ts` (labels and theme), module `entities`, a
 `defineServerModule` router, and a `defineWebModule` slot.
 
-**Next:** [Part 2: the customer wants a few tweaks](part-2.md). Harbor asks for move-in dates, pet details,
+**Coming later:** part 2, where the customer wants a few tweaks. Harbor asks for move-in dates, pet details,
 and parking permits. None of those need new tables.

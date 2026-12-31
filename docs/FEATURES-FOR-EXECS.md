@@ -119,5 +119,5 @@ most important decisions before production are these:
 5. **Separate repositories per customer.** This would publish the core as a package, so each customer's
    customizations can live, and be managed, on their own.
 
-For the technical detail, see [FEATURES-FOR-DEVELOERs.md](FEATURES-FOR-DEVELOERs.md) and
+For the technical detail, see [FEATURES-FOR-DEVELOPERS.md](FEATURES-FOR-DEVELOPERS.md) and
 [docs/findings.md](findings.md).

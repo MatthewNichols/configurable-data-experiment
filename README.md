@@ -11,7 +11,7 @@ See [docs/](docs/) for more details.
 
 ## What this is NOT
 
-While parts of the docs sound like this a product or a new framework, it is **not**: It is a POC to explore the extensibility of an existing app. It is just more fun to write (and to read I think) docs as if it were real. And if it seems overly enthusiastic, well I like fleshing out ideas.
+While parts of the docs sound like this is a product or a new framework, it is **not**: It is a POC to explore the extensibility of an existing app. It is just more fun to write (and to read I think) docs as if it were real. And if it seems overly enthusiastic, well I like fleshing out ideas.
 
 ## The three demo installs
 
