@@ -79,7 +79,8 @@ A small trap, but every customer image hit it.
    are needed: regenerating the search-vector trigger at runtime, and an admin UI.
 3. **Indexing for heavy ext filters:** let a field opt into `indexed: true`. That would promote it to a
    generated column plus a B-tree index via module SQL, and teach drift checks to ignore those objects.
-4. **Per-record permissions and auth** (not in scope here) would add a server hook point
+4. **Per-record permissions and auth** (not in scope here). Requests now carry a user (`req.cde`, and `request`
+   in hooks), but it is picked, not authenticated. Permissions would add a server hook point
    (`beforeRead` / `filterQuery`) alongside the others.
 5. **Production image:** compile with `tsc`/`tsup`, prune dev dependencies in a multi-stage build, and drop
    `tsx` at runtime. The current image is not slim.

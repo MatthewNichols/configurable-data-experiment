@@ -1,6 +1,6 @@
 import type { Kysely } from 'kysely';
 import { entityInputSchema, type EntityRecord, type Registry, type RegistryEntity, type RegistryField } from '@cde/sdk';
-import { ValidationError, type SaveContext } from '@cde/sdk/server';
+import { ANONYMOUS, ValidationError, type RequestContext, type SaveContext } from '@cde/sdk/server';
 import { HttpError } from '../errors.ts';
 import type { ExtensionPoints } from '../extensions.ts';
 import { buildSearch, type SearchParams } from '../search/builder.ts';
@@ -56,21 +56,21 @@ export class EntityService {
     return rec;
   }
 
-  async list(entityName: string, params: SearchParams): Promise<ListResult> {
+  async list(entityName: string, params: SearchParams, request: RequestContext = ANONYMOUS): Promise<ListResult> {
     const entity = this.entity(entityName);
-    const { rows, count, page, pageSize } = buildSearch(this.db, entity, params, this.ext.search.get(entity.name));
+    const { rows, count, page, pageSize } = buildSearch(this.db, entity, params, this.ext.search.get(entity.name), request);
     const [data, [{ count: total }]] = await Promise.all([rows.execute(), count.execute()]);
     const items = data.map((r) => this.toRecord(entity, r));
-    await this.ext.run('enrich', entity.name, items);
+    await this.ext.run('enrich', entity.name, items, request);
     return { items, total: Number(total), page, pageSize };
   }
 
-  async get(entityName: string, id: string): Promise<EntityRecord> {
+  async get(entityName: string, id: string, request: RequestContext = ANONYMOUS): Promise<EntityRecord> {
     const entity = this.entity(entityName);
     const row = await this.delegate(entity).findUnique({ where: { id } }).catch(() => null);
     if (!row) throw new HttpError(404, `${entity.label} ${id} not found`);
     const rec = this.toRecord(entity, row);
-    await this.ext.run('enrich', entity.name, [rec]);
+    await this.ext.run('enrich', entity.name, [rec], request);
     return rec;
   }
 
@@ -97,39 +97,39 @@ export class EntityService {
     return data;
   }
 
-  async create(entityName: string, body: unknown): Promise<EntityRecord> {
+  async create(entityName: string, body: unknown, request: RequestContext = ANONYMOUS): Promise<EntityRecord> {
     const entity = this.entity(entityName);
     const input = this.schema(entity).parse(body) as SaveContext['input'];
-    const ctx: SaveContext = { op: 'create', entity, input };
+    const ctx: SaveContext = { op: 'create', entity, input, request };
     await this.ext.run('beforeSave', entity.name, ctx);
     await this.checkReferences(entity, ctx.input);
     const row = await this.delegate(entity).create({ data: this.toData(entity, ctx.input) });
-    const rec = await this.get(entity.name, row.id);
+    const rec = await this.get(entity.name, row.id, request);
     await this.ext.run('afterSave', entity.name, rec, ctx);
     return rec;
   }
 
-  async update(entityName: string, id: string, body: unknown): Promise<EntityRecord> {
+  async update(entityName: string, id: string, body: unknown, request: RequestContext = ANONYMOUS): Promise<EntityRecord> {
     const entity = this.entity(entityName);
-    const existing = await this.get(entity.name, id);
+    const existing = await this.get(entity.name, id, request);
     const input = this.schema(entity).parse(body) as SaveContext['input'];
     // PUT replaces: optional core fields that were omitted are cleared...
     for (const f of entity.fields) if (f.source === 'core' && !(f.key in input)) input[f.key] = null;
     // ...but data of modules that are not (or no longer) installed is kept: only replace namespaces we know.
     input.ext = { ...existing.ext, ...input.ext };
-    const ctx: SaveContext = { op: 'update', entity, input, existing };
+    const ctx: SaveContext = { op: 'update', entity, input, existing, request };
     await this.ext.run('beforeSave', entity.name, ctx);
     await this.checkReferences(entity, ctx.input);
     await this.delegate(entity).update({ where: { id }, data: this.toData(entity, ctx.input) });
-    const rec = await this.get(entity.name, id);
+    const rec = await this.get(entity.name, id, request);
     await this.ext.run('afterSave', entity.name, rec, ctx);
     return rec;
   }
 
-  async remove(entityName: string, id: string): Promise<void> {
+  async remove(entityName: string, id: string, request: RequestContext = ANONYMOUS): Promise<void> {
     const entity = this.entity(entityName);
-    const existing = await this.get(entity.name, id);
-    await this.ext.run('beforeDelete', entity.name, existing);
+    const existing = await this.get(entity.name, id, request);
+    await this.ext.run('beforeDelete', entity.name, existing, request);
     await this.delegate(entity).delete({ where: { id } });
   }
 }

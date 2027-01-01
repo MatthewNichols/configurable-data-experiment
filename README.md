@@ -1,7 +1,7 @@
 # configurable-data-experiment
 
 A proof of concept for an app (Node + Express + Prisma + Kysely, Vue 3 + PrimeVue, PostgreSQL) with standard
-data per entity (**Customer**, **Car**) that each customer install can extend — extra data, UI, search and
+data per entity (**Customer**, **Car**, **User**) that each customer install can extend — extra data, UI, search and
 business rules — **without forking the core**. Every customer gets their own install (single-tenant), packaged
 as its own Docker image + Compose stack.
 

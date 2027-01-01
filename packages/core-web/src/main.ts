@@ -6,7 +6,7 @@ import ConfirmationService from 'primevue/confirmationservice';
 import 'primeicons/primeicons.css';
 import { webModules } from 'virtual:cde-modules';
 import { apiFetch } from '@cde/sdk/web';
-import type { Registry } from '@cde/sdk';
+import type { EntityRecord, Registry } from '@cde/sdk';
 import App from './App.vue';
 import Dashboard from './pages/Dashboard.vue';
 import EntityPage from './pages/EntityPage.vue';
@@ -15,8 +15,11 @@ import { customerPreset } from './lib/theme.ts';
 import './style.css';
 
 // The registry is fetched at runtime (not bundled) so a future admin UI can change fields without a rebuild.
-const registry = await apiFetch<Registry>('/api/meta');
-const ctx = createContext(registry, webModules);
+const [registry, session] = await Promise.all([
+  apiFetch<Registry>('/api/meta'),
+  apiFetch<{ user: EntityRecord | null }>('/api/session'),
+]);
+const ctx = createContext(registry, webModules, session.user);
 document.title = registry.customer.title;
 
 const moduleRoutes: RouteRecordRaw[] = Object.values(ctx.modules).flatMap((m) =>

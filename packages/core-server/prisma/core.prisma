@@ -54,3 +54,30 @@ model Car {
   @@index([make(ops: raw("gin_trgm_ops"))], type: Gin, map: "Car_make_trgm_idx")
   @@index([model(ops: raw("gin_trgm_ops"))], type: Gin, map: "Car_model_trgm_idx")
 }
+
+model User {
+  id           String                   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String                   @unique
+  ext          Json                     @default("{}")
+  searchVector Unsupported("tsvector")?
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+  sessions     Session[]
+  // @cde:extend User
+
+  @@index([ext(ops: JsonbPathOps)], type: Gin)
+  @@index([searchVector], type: Gin)
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_name_trgm_idx")
+}
+
+/// Which user a browser is acting as. Identification only: nothing authenticates the user.
+/// Not a registry entity, so it has no generic API or UI.
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}

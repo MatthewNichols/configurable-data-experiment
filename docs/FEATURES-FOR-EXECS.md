@@ -112,8 +112,8 @@ most important decisions before production are these:
    automate or restructure this. See [docs/findings.md](findings.md).
 2. **Fields that admins add themselves.** Today a developer adds fields. Much of the groundwork is in place for
    a future in which a customer's admin adds simple fields through the app itself.
-3. **Sign-in and permissions.** These were out of scope for the proof of concept and are needed before real
-   use.
+3. **Sign-in and permissions.** People can pick which user they are acting as, but nothing checks it, and
+   everyone can see and change everything. Real sign-in and permissions are needed before real use.
 4. **Search speed at scale.** Some kinds of search on custom fields aren't yet optimized for large amounts of
    data. There is a known way to fix this.
 5. **Separate repositories per customer.** This would publish the core as a package, so each customer's

@@ -1,6 +1,6 @@
 import { sql, type Kysely, type RawBuilder, type SelectQueryBuilder } from 'kysely';
 import type { RegistryEntity, RegistryField } from '@cde/sdk';
-import type { SearchExtension } from '@cde/sdk/server';
+import { ANONYMOUS, type RequestContext, type SearchExtension } from '@cde/sdk/server';
 import { HttpError } from '../errors.ts';
 
 export interface SearchParams {
@@ -80,6 +80,7 @@ export function buildSearch(
   entity: RegistryEntity,
   params: SearchParams,
   extensions: Map<string, SearchExtension> = new Map(),
+  request: RequestContext = ANONYMOUS,
 ): BuiltSearch {
   let qb: SelectQueryBuilder<any, any, any> = db.selectFrom(`${ident(entity.table)} as t`);
   const moduleFilters = new Map<string, Record<string, unknown>>();
@@ -137,7 +138,7 @@ export function buildSearch(
   for (const [mod, filters] of moduleFilters) {
     const ext = extensions.get(mod);
     if (!ext) throw new HttpError(400, `Module ${mod} declared filters but registered no search extension`);
-    qb = ext(qb, filters, { entity, db });
+    qb = ext(qb, filters, { entity, db, request });
   }
 
   const words = (params.q ?? '')

@@ -49,7 +49,9 @@ const ENTITY_NAME = /^[A-Z][a-zA-Z0-9]*$/;
 /** columns every generated table has, so module entity fields cannot use these names */
 const RESERVED_COLUMNS = new Set(['id', 'ext', 'searchVector', 'createdAt', 'updatedAt']);
 /** first URL segments the app already uses */
-const RESERVED_PATHS = new Set(['api', 'modules', 'new']);
+const RESERVED_PATHS = new Set(['api', 'modules', 'new', 'session']);
+/** core tables that are not entities, so module entities cannot use these names */
+const RESERVED_ENTITIES = new Set(['Session']);
 
 const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/[\s_]+/g, '-').toLowerCase();
 
@@ -116,6 +118,7 @@ export function buildRegistry(customer: LoadedCustomer): Registry {
   for (const { manifest: m } of modules) {
     for (const [name, def] of Object.entries(m.entities ?? {})) {
       if (!ENTITY_NAME.test(name)) problems.push(`${m.name}: entity name "${name}" must be PascalCase`);
+      if (RESERVED_ENTITIES.has(name)) problems.push(`${m.name}: entity name "${name}" is reserved`);
       if (entities[name]) {
         problems.push(`${m.name}: entity "${name}" is already declared by ${entities[name].module ?? 'core'}`);
         continue;

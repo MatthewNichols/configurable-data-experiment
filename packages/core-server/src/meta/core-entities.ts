@@ -48,4 +48,18 @@ export const coreEntities: CoreEntityDef[] = [
       customerId: { type: 'reference', ref: 'Customer', label: 'Owner', searchable: 'filter', list: true },
     },
   },
+  {
+    name: 'User',
+    label: 'User',
+    pluralLabel: 'Users',
+    path: 'users',
+    table: 'User',
+    delegate: 'user',
+    icon: 'pi pi-user',
+    titleFields: ['name'],
+    fields: {
+      name: { type: 'string', label: 'Name', required: true, searchable: ['text', 'filter'], list: true },
+      email: { type: 'string', label: 'Email', required: true, searchable: ['text', 'filter'], list: true },
+    },
+  },
 ];

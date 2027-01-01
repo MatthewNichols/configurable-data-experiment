@@ -8,6 +8,7 @@ import { EntityService } from './entities/service.ts';
 import { errorHandler, HttpError } from './errors.ts';
 import { ExtensionPoints } from './extensions.ts';
 import type { SearchParams } from './search/builder.ts';
+import { sessionRouter } from './session.ts';
 
 export interface InstallOptions {
   registry: Registry;
@@ -53,6 +54,7 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
   app.get('/api/meta', (_req, res) => {
     res.json(registry);
   });
+  app.use('/api', sessionRouter(registry, prisma, service));
 
   for (const [name, mod] of Object.entries(opts.modules)) {
     const router = Router();
@@ -87,19 +89,19 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
   };
 
   app.get('/api/:entity', async (req, res) => {
-    res.json(await service.list(entityFromPath(req.params.entity), req.query as SearchParams));
+    res.json(await service.list(entityFromPath(req.params.entity), req.query as SearchParams, req.cde));
   });
   app.get('/api/:entity/:id', async (req, res) => {
-    res.json(await service.get(entityFromPath(req.params.entity), req.params.id));
+    res.json(await service.get(entityFromPath(req.params.entity), req.params.id, req.cde));
   });
   app.post('/api/:entity', async (req, res) => {
-    res.status(201).json(await service.create(entityFromPath(req.params.entity), req.body));
+    res.status(201).json(await service.create(entityFromPath(req.params.entity), req.body, req.cde));
   });
   app.put('/api/:entity/:id', async (req, res) => {
-    res.json(await service.update(entityFromPath(req.params.entity), req.params.id, req.body));
+    res.json(await service.update(entityFromPath(req.params.entity), req.params.id, req.body, req.cde));
   });
   app.delete('/api/:entity/:id', async (req, res) => {
-    await service.remove(entityFromPath(req.params.entity), req.params.id);
+    await service.remove(entityFromPath(req.params.entity), req.params.id, req.cde);
     res.status(204).end();
   });
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));

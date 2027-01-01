@@ -1,6 +1,6 @@
 # Plan: Users and sessions on requests
 
-Status: proposed, not started.
+Status (2027-01-01): built.
 
 ## Goal
 
@@ -124,7 +124,7 @@ These are all additions, so the existing `service-history` and `fleet` modules n
 - Create a migration for each of `bare`, `acme` and `globex`:
   `yarn cde migrate <customer> --name users_and_sessions`.
 - In `runSeed`, create three demo users through the service layer when there are no users. Do this **before** the
-  existing "database not empty" check, or demo databases that already have data would never get any.
+  existing "database not empty" check, or demo databases that already have data would never get any. Customers without a `seed.ts` get them too.
 - Update the tests that list core entities (`core-api.test.ts`, `assembler.test.ts`) and review the three
   registry snapshots.
 
@@ -137,7 +137,8 @@ existing demo database gains the demo users without losing data.
   and treats a malformed or unknown session id as anonymous.
 - In `app.ts`, mount it after `/api/health` and `/api/meta`, and before the module routers and the generic
   `/api/:entity` routes.
-- Add `cookie` 1.x (which includes its own types) as a direct dependency of `core-server` to parse the header.
+- Read the one cookie with a few lines of code. The bundled server resolves npm packages from the repo root, so a
+  second version of `cookie` next to Express's would be fragile.
 
 **Done when** the session routes work and requests without a cookie behave as they do today.
 
