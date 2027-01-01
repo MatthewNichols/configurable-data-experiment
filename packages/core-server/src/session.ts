@@ -4,6 +4,7 @@ import { ANONYMOUS, ValidationError, type RequestContext } from '@cde/sdk/server
 import type { EntityService } from './entities/service.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const CLIENT = /^[\w-]{1,64}$/;
 // No `secure`: the demo stacks are served over plain HTTP.
 const COOKIE: CookieOptions = { httpOnly: true, sameSite: 'lax', path: '/' };
 const MAX_AGE = 30 * 24 * 60 * 60 * 1000;
@@ -25,7 +26,7 @@ export function sessionRouter(registry: Registry, prisma: any, service: EntitySe
   const cookieName = `cde_session_${registry.customer.name.replace(/[^\w-]/g, '_')}`;
   const router = Router();
 
-  const load = async (id: string | undefined): Promise<RequestContext> => {
+  const load = async (id: string | undefined): Promise<Omit<RequestContext, 'clientId'>> => {
     if (!id || !UUID.test(id)) return ANONYMOUS;
     const session = await prisma.session.findUnique({ where: { id }, include: { user: true } });
     if (!session) return ANONYMOUS;
@@ -36,7 +37,8 @@ export function sessionRouter(registry: Registry, prisma: any, service: EntitySe
   };
 
   router.use(async (req, _res, next) => {
-    req.cde = await load(readCookie(req, cookieName));
+    const client = req.get('x-cde-client');
+    req.cde = { ...(await load(readCookie(req, cookieName))), clientId: client && CLIENT.test(client) ? client : null };
     next();
   });
 

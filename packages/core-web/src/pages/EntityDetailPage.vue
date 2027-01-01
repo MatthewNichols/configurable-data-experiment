@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
 import Tabs from 'primevue/tabs';
@@ -10,11 +10,13 @@ import TabPanel from 'primevue/tabpanel';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import { apiFetch } from '@cde/sdk/web';
-import { recordTitle, type EntityRecord } from '@cde/sdk';
+import { recordTitle } from '@cde/sdk';
+import ChangeNotice from '../components/ChangeNotice.vue';
 import EntityTable from '../components/EntityTable.vue';
 import FieldDisplay from '../components/FieldDisplay.vue';
 import ModuleSlot from '../components/ModuleSlot.vue';
 import { useCde } from '../lib/context.ts';
+import { useLiveRecord } from '../lib/live.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -22,11 +24,7 @@ const confirm = useConfirm();
 const toast = useToast();
 const { registry, entityByPath, slot } = useCde();
 const entity = computed(() => entityByPath(String(route.params.entity))!);
-const record = ref<EntityRecord>();
-
-async function load() {
-  record.value = await apiFetch<EntityRecord>(`/api/${entity.value.path}/${route.params.id}`);
-}
+const { record, others, load } = useLiveRecord(entity.value, String(route.params.id));
 onMounted(load);
 
 const sections = computed(() =>
@@ -67,6 +65,7 @@ function remove() {
       <RouterLink :to="`/${entity.path}/${record.id}/edit`"><Button label="Edit" icon="pi pi-pencil" severity="secondary" data-testid="btn-edit" /></RouterLink>
       <Button label="Delete" icon="pi pi-trash" severity="danger" outlined data-testid="btn-delete" @click="remove" />
     </div>
+    <ChangeNotice :entity="entity" :events="others" />
     <Tabs value="details">
       <TabList>
         <Tab value="details">Details</Tab>

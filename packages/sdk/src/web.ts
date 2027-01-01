@@ -1,4 +1,4 @@
-import type { EntityRecord, Registry, RegistryEntity } from './registry.ts';
+import type { ChangeEvent, EntityRecord, FieldConflicts, Registry, RegistryEntity } from './registry.ts';
 
 /**
  * Named slots the core UI renders. `<Entity>` is the entity name, e.g. `Car.detail.tabs`.
@@ -56,19 +56,39 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly fieldErrors: Record<string, string> = {},
+    /** set when a PATCH clashes with someone else's change */
+    readonly conflicts?: FieldConflicts,
   ) {
     super(message);
   }
 }
 
+/** Identifies this page load. Not `crypto.randomUUID`, which plain-HTTP hosts other than localhost lack. */
+export const clientId = Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 10)).join('');
+
 export async function apiFetch<T = any>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await fetch(path, {
     method: init.method ?? 'GET',
-    headers: init.body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    headers: { 'x-cde-client': clientId, ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? res.statusText, data?.fieldErrors);
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? res.statusText, data?.fieldErrors, data?.conflicts);
   return data as T;
+}
+
+/**
+ * Streams saved changes, optionally for one entity or record. The browser reconnects by itself but
+ * events sent meanwhile are lost, so reload in `onOpen`, which runs on every (re)connection.
+ * Returns a function that unsubscribes. Browsers allow about six open streams per host over HTTP/1.1.
+ */
+export function subscribeToChanges(
+  filter: { entity?: string; id?: string },
+  on: { change: (event: ChangeEvent) => void; open?: () => void },
+): () => void {
+  const source = new EventSource(`/api/events?${new URLSearchParams(filter as Record<string, string>)}`);
+  source.onmessage = (m) => on.change(JSON.parse(m.data));
+  source.onopen = () => on.open?.();
+  return () => source.close();
 }

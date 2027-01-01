@@ -87,6 +87,8 @@ describe('users and sessions', () => {
     expect((await seen()).seen).toEqual([['beforeSave:create', name], ['enrich', name], ['afterSave:create', name]]);
     await api.put(`/api/cars/${id}`, car);
     expect((await seen()).seen).toEqual([['enrich', name], ['beforeSave:update', name], ['enrich', name], ['afterSave:update', name]]);
+    await api.patch(`/api/cars/${id}`, { changes: { color: 'Red' } });
+    expect((await seen()).seen).toEqual([['enrich', name], ['beforeSave:update', name], ['enrich', name], ['afterSave:update', name]]);
     await api.get('/api/cars?filter[probe.any]=true');
     expect((await seen()).seen).toEqual([['search', name], ['enrich', name]]);
     await api.get(`/api/cars/${id}`);

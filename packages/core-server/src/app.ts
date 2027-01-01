@@ -4,6 +4,7 @@ import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { findEntityByPath, type Registry } from '@cde/sdk';
 import type { Logger, ServerContext, ServerModule } from '@cde/sdk/server';
+import { ChangeFeed } from './changes.ts';
 import { EntityService } from './entities/service.ts';
 import { errorHandler, HttpError } from './errors.ts';
 import { ExtensionPoints } from './extensions.ts';
@@ -42,7 +43,8 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
   const pool = new pg.Pool({ connectionString: opts.databaseUrl, types } as pg.PoolConfig);
   const db = new Kysely<any>({ dialect: new PostgresDialect({ pool }) });
   const ext = new ExtensionPoints();
-  const service = new EntityService(registry, prisma, db, ext);
+  const changes = new ChangeFeed();
+  const service = new EntityService(registry, prisma, db, ext, (e) => changes.publish(e));
 
   const app = express();
   app.set('query parser', 'extended');
@@ -55,6 +57,12 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
     res.json(registry);
   });
   app.use('/api', sessionRouter(registry, prisma, service));
+  // ?entity=Car&id=<uuid>, both optional
+  app.get('/api/events', (req, res) => {
+    const { entity, id } = req.query;
+    if (entity !== undefined) service.entity(String(entity));
+    changes.stream(req, res, { entity: entity as string | undefined, id: id as string | undefined });
+  });
 
   for (const [name, mod] of Object.entries(opts.modules)) {
     const router = Router();
@@ -100,6 +108,9 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
   app.put('/api/:entity/:id', async (req, res) => {
     res.json(await service.update(entityFromPath(req.params.entity), req.params.id, req.body, req.cde));
   });
+  app.patch('/api/:entity/:id', async (req, res) => {
+    res.json(await service.patch(entityFromPath(req.params.entity), req.params.id, req.body, req.cde));
+  });
   app.delete('/api/:entity/:id', async (req, res) => {
     await service.remove(entityFromPath(req.params.entity), req.params.id, req.cde);
     res.status(204).end();
@@ -119,6 +130,7 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
     prisma,
     registry,
     async close() {
+      changes.close();
       await db.destroy();
       await prisma.$disconnect();
     },

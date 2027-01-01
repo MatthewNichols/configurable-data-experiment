@@ -7,7 +7,7 @@ export default defineModule({
   extends: {
     User: { fields: { team: { type: 'string', searchable: 'filter' } } },
     Car: {
-      fields: { rep: { type: 'reference', ref: 'User', searchable: 'filter' } },
+      fields: { rep: { type: 'reference', ref: 'User', searchable: 'filter' }, a: { type: 'int' }, b: { type: 'int' } },
       filters: { any: { type: 'bool' } },
     },
   },

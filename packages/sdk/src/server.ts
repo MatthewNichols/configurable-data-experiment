@@ -8,9 +8,11 @@ export interface RequestContext {
   /** includes `ext`, but not `computed` fields */
   user: (EntityRecord & { name: string; email: string }) | null;
   sessionId: string | null;
+  /** the browser page that sent the request, if it said so */
+  clientId: string | null;
 }
 
-export const ANONYMOUS: RequestContext = Object.freeze({ user: null, sessionId: null });
+export const ANONYMOUS: RequestContext = Object.freeze({ user: null, sessionId: null, clientId: null });
 
 declare global {
   namespace Express {
@@ -56,6 +58,7 @@ export interface ServerContext {
   router: Router;
   logger: Logger;
   hooks: {
+    /** May run more than once per save: if another save lands first, the merge is redone. Avoid side effects. */
     beforeSave(entity: string, fn: (ctx: SaveContext) => void | Promise<void>): void;
     afterSave(entity: string, fn: (record: EntityRecord, ctx: SaveContext) => void | Promise<void>): void;
     beforeDelete(entity: string, fn: (record: EntityRecord, request: RequestContext) => void | Promise<void>): void;
