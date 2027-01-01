@@ -12,7 +12,7 @@ describe('core API (no modules)', () => {
   it('serves the registry', async () => {
     const { status, body } = await t.api.get('/api/meta');
     expect(status).toBe(200);
-    expect(body.entityOrder).toEqual(['Customer', 'Car']);
+    expect(body.entityOrder).toEqual(['Customer', 'Car', 'User']);
     expect(body.entities.Customer.fields.map((f: any) => f.key)).toEqual(['firstName', 'lastName', 'email', 'phone', 'notes']);
   });
 

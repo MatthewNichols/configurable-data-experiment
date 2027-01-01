@@ -1,5 +1,5 @@
 import type { EntityRecord } from '@cde/sdk';
-import type { SaveContext, SearchExtension } from '@cde/sdk/server';
+import type { RequestContext, SaveContext, SearchExtension } from '@cde/sdk/server';
 
 type Fn<A extends unknown[]> = (...args: A) => void | Promise<void>;
 
@@ -7,8 +7,8 @@ type Fn<A extends unknown[]> = (...args: A) => void | Promise<void>;
 export class ExtensionPoints {
   beforeSave = new Map<string, Fn<[SaveContext]>[]>();
   afterSave = new Map<string, Fn<[EntityRecord, SaveContext]>[]>();
-  beforeDelete = new Map<string, Fn<[EntityRecord]>[]>();
-  enrich = new Map<string, Fn<[EntityRecord[]]>[]>();
+  beforeDelete = new Map<string, Fn<[EntityRecord, RequestContext]>[]>();
+  enrich = new Map<string, Fn<[EntityRecord[], RequestContext]>[]>();
   /** entity -> module -> extension */
   search = new Map<string, Map<string, SearchExtension>>();
 

@@ -54,6 +54,7 @@ Declarative modules cover the common cases. When you need more, a code module ca
 | Business rules | `beforeSave` / `afterSave` / `beforeDelete` hooks; thrown `ValidationError`s show up as per-field form errors |
 | Custom filters | `search.extend` with Kysely |
 | Derived values | `enrich`, which adds batched computed fields to list and detail responses |
+| Who is acting | `req.cde.user` in routes, `request.user` in every hook, `useCde().user` (a Vue ref) in the UI |
 | UI | components for named slots (`Car.detail.tabs`, `app.dashboard`, `<Entity>.list.actions`…), field renderers and routes |
 | Custom pages | `pages`: replace the generic list, detail or form page for any entity (for example, Globex's `Garage.detail`). Overrides can reuse `EntityTable`, `FieldDisplay` and `ModuleSlot` from `@cde/core-web/ui` |
 
@@ -67,6 +68,20 @@ hooks.beforeSave('Car', ({ input, existing }) => {
 
 A customer's own module can even restyle a field that belongs to a *shared* module (for example, Acme's
 `TierBadge` for `loyalty.tier`). You don't need to fork or patch the shared module.
+
+## Users and sessions, without authentication
+
+`User` is a core entity, so modules can extend it and reference it. The "Acting as" picker in the top bar starts a
+session, and core passes that user to module routes and hooks:
+
+```ts
+hooks.afterSave('Car', (car, { request }) => logger.info(`${request.user?.name ?? 'Someone'} saved ${car.id}`));
+```
+
+- **This is identification, not security.** Anyone can act as, edit or delete any user.
+- **`user` is `null` when nobody is picked**, and the request still goes through.
+- **All tabs in a browser share one user.** To act as two people at once, use a private window or a second profile.
+- **In tests**, `await t.as(userId)` returns an API client acting as that user.
 
 ## Per-customer installs that stay reproducible
 

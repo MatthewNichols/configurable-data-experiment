@@ -173,7 +173,8 @@ ${
   existsSync(seedFile)
     ? `  const { default: seed } = await import('${relImport(outDir, seedFile)}');
   console.log((await runSeed(inst, seed)) ? 'Seeded demo data' : 'Database not empty; skipping seed');`
-    : `  console.log('No seed.ts for this customer');`
+    : `  await runSeed(inst, async () => {});
+  console.log('No seed.ts for this customer; only demo users are seeded');`
 }
   await inst.close();
 } else {

@@ -84,10 +84,10 @@ yarn cde up harbor
 ✔ harbor running at http://localhost:8084
 ```
 
-Open http://localhost:8084. The sidebar shows **Tenants** and **Cars**. The tables are empty because Harbor
-doesn't have a seed file yet. You'll add one in step 3.
+Open http://localhost:8084. The navigation shows **Tenants**, **Cars** and **Users**. Users holds three demo
+people that every install gets. The other tables are empty because Harbor doesn't have a seed file yet. You'll add one in step 3.
 
-> **Why are there Cars?** Customer and Car are the core entities, and every install has them. You can't
+> **Why are there Cars?** Customer, Car and User are the core entities, and every install has them. You can't
 > remove a core entity, but you can give it a new purpose. For Harbor, a tenant's cars are the vehicles
 > registered for parking permits. We'll leave the label as is for now.
 

@@ -47,7 +47,7 @@ describe('module entities', () => {
         mod({ name: 'fleet', entities: { Garage: garage } }),
       ]),
     );
-    expect(registry.entityOrder).toEqual(['Customer', 'Car', 'Garage']);
+    expect(registry.entityOrder).toEqual(['Customer', 'Car', 'User', 'Garage']);
     expect(registry.entities.Garage).toMatchObject({ path: 'garages', table: 'Garage', delegate: 'garage', module: 'fleet', pluralLabel: 'Garages' });
     expect(registry.entities.Garage.fields.map((f) => [f.key, f.source])).toEqual([
       ['name', 'core'],
@@ -59,7 +59,7 @@ describe('module entities', () => {
   it('rejects bad names, collisions, reserved fields and paths', () => {
     const c = customer([
       mod({ name: 'a', entities: { Garage: garage, Car: garage, depot: { ...garage, label: 'Depot' } } }),
-      mod({ name: 'b', entities: { Garage: garage, Shed: { ...garage, path: 'cars' }, Thing: { ...garage, path: 'api' } } }),
+      mod({ name: 'b', entities: { Garage: garage, Shed: { ...garage, path: 'cars' }, Thing: { ...garage, path: 'api' }, Session: { ...garage, path: 'session' } } }),
       mod({ name: 'c', entities: { Bay: { label: 'Bay', titleFields: ['nope'], fields: { id: { type: 'string' }, Size: { type: 'int' }, at: { type: 'reference', ref: 'Boat' } } } } }),
     ]);
     try {
@@ -72,6 +72,8 @@ describe('module entities', () => {
         'b: entity "Garage" is already declared by a',
         'b: entity Shed path "cars" is already used by Car',
         'b: entity Thing path "api" is reserved',
+        'b: entity name "Session" is reserved',
+        'b: entity Session path "session" is reserved',
         'c: entity Bay: titleFields "nope" is not one of its fields',
         'c: entity Bay: field name "id" is reserved',
         'c: entity Bay: field names must be camelCase ("Size")',

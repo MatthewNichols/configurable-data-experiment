@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import Toast from 'primevue/toast';
 import ConfirmDialog from 'primevue/confirmdialog';
+import UserPicker from './components/UserPicker.vue';
 import { useCde } from './lib/context.ts';
 
 const { registry, modules } = useCde();
@@ -33,6 +34,7 @@ const isActive = (to: string) => (to === '/' ? route.path === '/' : route.path.s
         <i :class="item.icon ?? 'pi pi-circle'" /> {{ item.label }}
       </RouterLink>
     </nav>
+    <UserPicker />
   </header>
   <main>
     <RouterView :key="$route.fullPath.split('?')[0]" />

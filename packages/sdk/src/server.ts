@@ -3,19 +3,38 @@ import type { Kysely, SelectQueryBuilder } from 'kysely';
 import type { EntityRecord, Registry, RegistryEntity } from './registry.ts';
 import type { FieldErrors } from './validation.ts';
 
+/** Who a request acts for. Identification only: nothing authenticates the user. */
+export interface RequestContext {
+  /** includes `ext`, but not `computed` fields */
+  user: (EntityRecord & { name: string; email: string }) | null;
+  sessionId: string | null;
+}
+
+export const ANONYMOUS: RequestContext = Object.freeze({ user: null, sessionId: null });
+
+declare global {
+  namespace Express {
+    interface Request {
+      /** Set by core for every /api route, including module routers. */
+      cde: RequestContext;
+    }
+  }
+}
+
 export interface SaveContext {
   op: 'create' | 'update';
   entity: RegistryEntity;
   /** Validated input; hooks may mutate it before it is persisted. */
   input: Record<string, unknown> & { ext: Record<string, Record<string, unknown>> };
   existing?: EntityRecord;
+  request: RequestContext;
 }
 
 export type SearchExtension = (
   qb: SelectQueryBuilder<any, any, any>,
   /** this module's filter values, e.g. { serviceDue: 'true' } */
   filters: Record<string, unknown>,
-  ctx: { entity: RegistryEntity; db: Kysely<any> },
+  ctx: { entity: RegistryEntity; db: Kysely<any>; request: RequestContext },
 ) => SelectQueryBuilder<any, any, any>;
 
 export interface Logger {
@@ -39,13 +58,13 @@ export interface ServerContext {
   hooks: {
     beforeSave(entity: string, fn: (ctx: SaveContext) => void | Promise<void>): void;
     afterSave(entity: string, fn: (record: EntityRecord, ctx: SaveContext) => void | Promise<void>): void;
-    beforeDelete(entity: string, fn: (record: EntityRecord) => void | Promise<void>): void;
+    beforeDelete(entity: string, fn: (record: EntityRecord, request: RequestContext) => void | Promise<void>): void;
   };
   search: {
     extend(entity: string, fn: SearchExtension): void;
   };
   /** Populate `record.computed[module]` for list and detail responses (batched). */
-  enrich(entity: string, fn: (records: EntityRecord[]) => void | Promise<void>): void;
+  enrich(entity: string, fn: (records: EntityRecord[], request: RequestContext) => void | Promise<void>): void;
 }
 
 export interface ServerModule {

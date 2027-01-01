@@ -1,10 +1,12 @@
-import { inject, type InjectionKey } from 'vue';
-import type { Registry, RegistryEntity } from '@cde/sdk';
+import { inject, ref, type InjectionKey, type Ref } from 'vue';
+import type { EntityRecord, Registry, RegistryEntity } from '@cde/sdk';
 import type { PageKind, SlotContribution, WebModule } from '@cde/sdk/web';
 
 export interface AppContext {
   registry: Registry;
   modules: Record<string, WebModule>;
+  /** who this browser is acting as; null when nobody is picked */
+  user: Ref<EntityRecord | null>;
   slot(name: string): SlotContribution[];
   fieldRenderer(entity: string, key: string): unknown;
   /** a module's replacement for the generic page, if any */
@@ -14,12 +16,13 @@ export interface AppContext {
 
 export const CTX: InjectionKey<AppContext> = Symbol('cde');
 
-export function createContext(registry: Registry, modules: Record<string, WebModule>): AppContext {
+export function createContext(registry: Registry, modules: Record<string, WebModule>, user: EntityRecord | null = null): AppContext {
   // only modules the server reports as installed (registry) contribute UI
   const active = Object.fromEntries(Object.entries(modules).filter(([name]) => registry.modules.some((m) => m.name === name)));
   return {
     registry,
     modules: active,
+    user: ref(user),
     slot: (name) =>
       Object.values(active)
         .flatMap((m) => (m.slots as Record<string, SlotContribution[]> | undefined)?.[name] ?? [])

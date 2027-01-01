@@ -10,7 +10,8 @@
   },
   "entityOrder": [
     "Customer",
-    "Car"
+    "Car",
+    "User"
   ],
   "entities": {
     "Customer": {
@@ -517,6 +518,63 @@
             "onLot"
           ],
           "section": "sales"
+        }
+      ]
+    },
+    "User": {
+      "name": "User",
+      "label": "User",
+      "pluralLabel": "Users",
+      "path": "users",
+      "table": "User",
+      "delegate": "user",
+      "titleFields": [
+        "name"
+      ],
+      "icon": "pi pi-user",
+      "sections": [
+        {
+          "key": "core",
+          "label": "Details"
+        }
+      ],
+      "filters": [],
+      "fields": [
+        {
+          "type": "string",
+          "label": "Name",
+          "required": true,
+          "list": true,
+          "key": "name",
+          "searchable": [
+            "text",
+            "filter"
+          ],
+          "operators": [
+            "eq",
+            "like"
+          ],
+          "source": "core",
+          "column": "name",
+          "section": "core"
+        },
+        {
+          "type": "string",
+          "label": "Email",
+          "required": true,
+          "list": true,
+          "key": "email",
+          "searchable": [
+            "text",
+            "filter"
+          ],
+          "operators": [
+            "eq",
+            "like"
+          ],
+          "source": "core",
+          "column": "email",
+          "section": "core"
         }
       ]
     }

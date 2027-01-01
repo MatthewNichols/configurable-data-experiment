@@ -20,18 +20,23 @@ export interface ApiResponse<T = any> {
   body: T;
 }
 
+export interface TestApi {
+  get<T = any>(p: string): Promise<ApiResponse<T>>;
+  post<T = any>(p: string, body: unknown): Promise<ApiResponse<T>>;
+  put<T = any>(p: string, body: unknown): Promise<ApiResponse<T>>;
+  del<T = any>(p: string): Promise<ApiResponse<T>>;
+}
+
 export interface TestInstall {
   url: string;
   databaseUrl: string;
   registry: Registry;
   /** the in-process install (service layer, prisma, kysely) */
   install: any;
-  api: {
-    get<T = any>(p: string): Promise<ApiResponse<T>>;
-    post<T = any>(p: string, body: unknown): Promise<ApiResponse<T>>;
-    put<T = any>(p: string, body: unknown): Promise<ApiResponse<T>>;
-    del<T = any>(p: string): Promise<ApiResponse<T>>;
-  };
+  /** anonymous client */
+  api: TestApi;
+  /** starts a session for the user and returns a client that sends its cookie */
+  as(userId: string): Promise<TestApi>;
   /** POST that throws unless 201 */
   create(entityPath: string, body: unknown): Promise<EntityRecord>;
   stop(): Promise<void>;
@@ -65,21 +70,24 @@ export async function startTestInstall(opts: TestInstallOptions = {}): Promise<T
     await new Promise((r) => server.once('listening', r));
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-    const call = async (method: string, p: string, body?: unknown): Promise<ApiResponse> => {
-      const res = await fetch(url + p, {
-        method,
-        headers: body ? { 'content-type': 'application/json' } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      const text = await res.text();
-      return { status: res.status, body: text ? JSON.parse(text) : undefined };
+    const client = (cookie?: string): TestApi => {
+      const call = async (method: string, p: string, body?: unknown): Promise<ApiResponse> => {
+        const res = await fetch(url + p, {
+          method,
+          headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const text = await res.text();
+        return { status: res.status, body: text ? JSON.parse(text) : undefined };
+      };
+      return {
+        get: (p) => call('GET', p),
+        post: (p, b) => call('POST', p, b),
+        put: (p, b) => call('PUT', p, b),
+        del: (p) => call('DELETE', p),
+      };
     };
-    const api = {
-      get: (p: string) => call('GET', p),
-      post: (p: string, b: unknown) => call('POST', p, b),
-      put: (p: string, b: unknown) => call('PUT', p, b),
-      del: (p: string) => call('DELETE', p),
-    } as TestInstall['api'];
+    const api = client();
 
     return {
       url,
@@ -87,6 +95,15 @@ export async function startTestInstall(opts: TestInstallOptions = {}): Promise<T
       registry: build.registry,
       install,
       api,
+      async as(userId) {
+        const res = await fetch(`${url}/api/session`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ userId }),
+        });
+        if (res.status !== 201) throw new Error(`starting a session failed: ${res.status} ${await res.text()}`);
+        return client(res.headers.getSetCookie()[0].split(';')[0]);
+      },
       async create(entityPath, body) {
         const res = await api.post(`/api/${entityPath}`, body);
         if (res.status !== 201) throw new Error(`create ${entityPath} failed: ${res.status} ${JSON.stringify(res.body)}`);

@@ -4,7 +4,7 @@ Every customer install gets its own PostgreSQL database. The schema is assembled
 
 ```mermaid
 flowchart LR
-    core["packages/core-server/prisma/core.prisma<br/>(Customer, Car)"]
+    core["packages/core-server/prisma/core.prisma<br/>(Customer, Car, User, Session)"]
     modPrisma["module prismaSchema fragments<br/>(e.g. service-history.prisma)"]
     modEntities["generated models for module entities<br/>(e.g. fleet's Garage)"]
     modFields["module prismaFields<br/>(injected at // @cde:extend)"]
@@ -31,6 +31,7 @@ The baseline every install has. This is the entire schema for `bare`.
 ```mermaid
 erDiagram
     Customer ||--o{ Car : owns
+    User ||--o{ Session : "has (ON DELETE CASCADE)"
 
     Customer {
         uuid id PK
@@ -58,7 +59,25 @@ erDiagram
         timestamp createdAt "default now()"
         timestamp updatedAt
     }
+
+    User {
+        uuid id PK
+        text name "trigram index"
+        text email UK
+        jsonb ext "module data, default {}, GIN jsonb_path_ops"
+        tsvector searchVector "nullable, trigger-maintained, GIN"
+        timestamp createdAt "default now()"
+        timestamp updatedAt
+    }
+
+    Session {
+        uuid id PK "value of the cde_session_<customer> cookie"
+        uuid userId FK "indexed"
+        timestamp createdAt "default now()"
+    }
 ```
+
+`Session` records which user a browser is acting as. It is not a registry entity, so it has no generic API or UI.
 
 ## With `service-history` (`acme`, `globex`)
 
@@ -196,19 +215,20 @@ erDiagram
 | Object | Kind | Installs | Notes |
 | --- | --- | --- | --- |
 | `pg_trgm` | extension | all | Needed for the trigram indexes |
-| `Customer_ext_idx`, `Car_ext_idx` | GIN (`jsonb_path_ops`) | all | Containment queries on `ext` |
-| `Customer_searchVector_idx`, `Car_searchVector_idx` | GIN | all | Full-text search |
+| `Customer_ext_idx`, `Car_ext_idx`, `User_ext_idx` | GIN (`jsonb_path_ops`) | all | Containment queries on `ext` |
+| `Customer_searchVector_idx`, `Car_searchVector_idx`, `User_searchVector_idx` | GIN | all | Full-text search |
 | `Customer_firstName_trgm_idx`, `Customer_lastName_trgm_idx` | GIN (`gin_trgm_ops`) | all | Fuzzy name matching |
 | `Car_make_trgm_idx`, `Car_model_trgm_idx` | GIN (`gin_trgm_ops`) | all | Fuzzy make/model matching |
-| `Car_vin_key` | unique | all | |
-| `Car_customerId_idx` | btree | all | |
+| `User_name_trgm_idx` | GIN (`gin_trgm_ops`) | all | Fuzzy name matching |
+| `Car_vin_key`, `User_email_key` | unique | all | |
+| `Car_customerId_idx`, `Session_userId_idx` | btree | all | |
 | `ServiceRecord_carId_date_idx` | btree | acme, globex | |
 | `Garage_ext_idx`, `Garage_searchVector_idx` | GIN | globex | Generated with the `Garage` model |
-| `cde_Customer_search_vector`, `cde_Car_search_vector` | `BEFORE INSERT OR UPDATE` trigger | all | Generated per install (see below) |
+| `cde_Customer_search_vector`, `cde_Car_search_vector`, `cde_User_search_vector` | `BEFORE INSERT OR UPDATE` trigger | all | Generated per install (see below) |
 | `cde_Garage_search_vector` | `BEFORE INSERT OR UPDATE` trigger | globex | name, address |
 | `CarServiceSummary` | view | acme, globex | From `modules/service-history/sql/` |
 
-The search-vector triggers are generated from every field marked `searchable: 'text'`, so their contents differ per install:
+The search-vector triggers are generated from every field marked `searchable: 'text'`, so their contents differ per install (`User` is the same in all three: name, email):
 
 | Install | `Customer.searchVector` | `Car.searchVector` |
 | --- | --- | --- |
