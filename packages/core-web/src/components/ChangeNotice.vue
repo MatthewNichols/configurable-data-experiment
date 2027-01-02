@@ -23,7 +23,11 @@ const lines = computed(() => {
 </script>
 
 <template>
-  <Message v-if="lines.length" severity="info" :closable="dismissible" data-testid="change-notice" style="margin-bottom: 1rem" @close="$emit('dismiss')">
-    <div v-for="l in lines" :key="l">{{ l }}</div>
-  </Message>
+  <Transition name="fade">
+    <div v-if="lines.length" style="margin-bottom: 1rem">
+      <Message severity="info" :closable="dismissible" data-testid="change-notice" @close="$emit('dismiss')">
+        <div v-for="l in lines" :key="l">{{ l }}</div>
+      </Message>
+    </div>
+  </Transition>
 </template>

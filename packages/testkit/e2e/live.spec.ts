@@ -229,11 +229,31 @@ test('each change in the edit form notice can be dismissed on its own', async ({
   await patch({ phone: '2', lastName: 'Bob last' });
   await expect(row('lastName')).toBeVisible();
 
+  /** true if the element was seen part-way faded before it went */
+  const fades = (selector: string) =>
+    alice.evaluate(
+      (sel) =>
+        new Promise<boolean>((done) => {
+          let partly = false;
+          const look = () => {
+            const el = document.querySelector(sel);
+            if (!el) return done(partly);
+            const opacity = Number(getComputedStyle(el).opacity);
+            if (opacity > 0.05 && opacity < 0.95) partly = true;
+            requestAnimationFrame(look);
+          };
+          look();
+        }),
+      selector,
+    );
+  const phoneFades = fades('[data-testid="notice-phone"]');
   await row('phone').getByTestId('dismiss-change').click();
-  await expect(row('phone')).toHaveCount(0);
+  expect(await phoneFades).toBe(true);
   await expect(row('lastName')).toBeVisible();
   await expect(input(alice, 'phone')).toHaveValue('mine'); // dismissing changes nothing in the form
-  await row('lastName').getByTestId('dismiss-change').click();
+  const allFades = fades('div:has(> [data-testid="change-notice"])');
+  await row('lastName').getByTestId('dismiss-change').click(); // the last one takes the message with it
+  expect(await allFades).toBe(true);
   await expect(alice.getByTestId('change-notice')).toHaveCount(0);
 
   await patch({ phone: '3' }); // a new change to a dismissed field

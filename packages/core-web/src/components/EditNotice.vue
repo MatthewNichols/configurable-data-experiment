@@ -58,37 +58,42 @@ onScopeDispose(() => [...timers.keys()].forEach(stop));
 </script>
 
 <template>
-  <Message v-if="deletedBy || rows.length" severity="info" data-testid="change-notice" style="margin-bottom: 1rem" @mouseenter="pointing = true" @mouseleave="pointing = false">
-    <div v-if="deletedBy">{{ deletedBy }} deleted this {{ entity.label.toLowerCase() }}</div>
-    <template v-else>
-      <div v-for="r in rows" :key="r.field.key" class="row" :data-testid="`notice-${r.field.key}`">
-        <span class="text">
-          {{ r.name }} changed {{ r.field.label }} to <strong><FieldDisplay :entity="entity" :field="r.field" :record="r.shown" plain /></strong>
-        </span>
-        <span v-if="r.inForm" class="muted"><i class="pi pi-check" /> In your form</span>
-        <Button
-          v-else-if="!r.field.readOnly"
-          label="Use this value"
-          :aria-label="`Use this value for ${r.field.label}`"
-          size="small"
-          outlined
-          data-testid="use-value"
-          @click="$emit('use', r.field.key, r.value)"
-        />
-        <Button
-          icon="pi pi-times"
-          :aria-label="`Dismiss change to ${r.field.label}`"
-          size="small"
-          severity="secondary"
-          text
-          rounded
-          class="dismiss"
-          data-testid="dismiss-change"
-          @click="dismissed.set(r.field.key, r.event)"
-        />
-      </div>
-    </template>
-  </Message>
+  <!-- the wrapper fades the whole message when its last line goes -->
+  <Transition name="fade">
+    <div v-if="deletedBy || rows.length" style="margin-bottom: 1rem">
+      <Message severity="info" data-testid="change-notice" @mouseenter="pointing = true" @mouseleave="pointing = false">
+        <div v-if="deletedBy">{{ deletedBy }} deleted this {{ entity.label.toLowerCase() }}</div>
+        <TransitionGroup v-else name="fade">
+          <div v-for="r in rows" :key="r.field.key" class="row" :data-testid="`notice-${r.field.key}`">
+            <span class="text">
+              {{ r.name }} changed {{ r.field.label }} to <strong><FieldDisplay :entity="entity" :field="r.field" :record="r.shown" plain /></strong>
+            </span>
+            <span v-if="r.inForm" class="muted"><i class="pi pi-check" /> In your form</span>
+            <Button
+              v-else-if="!r.field.readOnly"
+              label="Use this value"
+              :aria-label="`Use this value for ${r.field.label}`"
+              size="small"
+              outlined
+              data-testid="use-value"
+              @click="$emit('use', r.field.key, r.value)"
+            />
+            <Button
+              icon="pi pi-times"
+              :aria-label="`Dismiss change to ${r.field.label}`"
+              size="small"
+              severity="secondary"
+              text
+              rounded
+              class="dismiss"
+              data-testid="dismiss-change"
+              @click="dismissed.set(r.field.key, r.event)"
+            />
+          </div>
+        </TransitionGroup>
+      </Message>
+    </div>
+  </Transition>
 </template>
 
 <style scoped>
