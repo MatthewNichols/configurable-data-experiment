@@ -9,7 +9,7 @@ import { EntityService } from './entities/service.ts';
 import { errorHandler, HttpError } from './errors.ts';
 import { ExtensionPoints } from './extensions.ts';
 import type { SearchParams } from './search/builder.ts';
-import { sessionRouter } from './session.ts';
+import { parseClientId, sessionRouter } from './session.ts';
 
 export interface InstallOptions {
   registry: Registry;
@@ -57,11 +57,25 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
     res.json(registry);
   });
   app.use('/api', sessionRouter(registry, prisma, service));
-  // ?entity=Car&id=<uuid>, both optional
+  // ?entity=Car&id=<uuid>, both optional; with both, &editing=1&client=<page id> lists the page as an editor.
+  // &stream=<random id> names the stream, for the two routes below
   app.get('/api/events', (req, res) => {
     const { entity, id } = req.query;
     if (entity !== undefined) service.entity(String(entity));
-    changes.stream(req, res, { entity: entity as string | undefined, id: id as string | undefined });
+    const clientId = parseClientId(req.query.client); // EventSource cannot send our header
+    const { user } = req.cde;
+    const editor = entity && id && req.query.editing && clientId ? { clientId, user: user && { id: user.id, name: String(user.name) } } : undefined;
+    const stream = parseClientId(req.query.stream) ?? undefined;
+    changes.stream(res, { entity: entity as string | undefined, id: id as string | undefined, editor, stream });
+  });
+  const streamIds = (body: any): string[] => (Array.isArray(body?.streams) ? body.streams.slice(0, 50).filter(parseClientId) : []);
+  app.post('/api/events/close', (req, res) => {
+    changes.close(streamIds(req.body));
+    res.status(204).end();
+  });
+  app.post('/api/events/alive', (req, res) => {
+    changes.alive(streamIds(req.body));
+    res.status(204).end();
   });
 
   for (const [name, mod] of Object.entries(opts.modules)) {
@@ -130,7 +144,7 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
     prisma,
     registry,
     async close() {
-      changes.close();
+      changes.shutdown();
       await db.destroy();
       await prisma.$disconnect();
     },

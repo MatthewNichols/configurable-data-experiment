@@ -17,6 +17,8 @@ function readCookie(req: Request, name: string): string | undefined {
   return undefined;
 }
 
+export const parseClientId = (v: unknown) => (typeof v === 'string' && CLIENT.test(v) ? v : null);
+
 /**
  * Sets `req.cde` for every route mounted after it, and serves /session. A user is picked, not
  * authenticated: requests without a valid session continue anonymously.
@@ -37,8 +39,7 @@ export function sessionRouter(registry: Registry, prisma: any, service: EntitySe
   };
 
   router.use(async (req, _res, next) => {
-    const client = req.get('x-cde-client');
-    req.cde = { ...(await load(readCookie(req, cookieName))), clientId: client && CLIENT.test(client) ? client : null };
+    req.cde = { ...(await load(readCookie(req, cookieName))), clientId: parseClientId(req.get('x-cde-client')) };
     next();
   });
 

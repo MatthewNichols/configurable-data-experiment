@@ -5,6 +5,7 @@ import Button from 'primevue/button';
 import { useToast } from 'primevue/usetoast';
 import { ApiError, apiFetch } from '@cde/sdk/web';
 import { entityInputSchema, flattenIssues, getFieldValue, recordTitle, sameValue, setFieldValue, type EntityRecord, type FieldConflicts } from '@cde/sdk';
+import EditingNow from '../components/EditingNow.vue';
 import EditNotice from '../components/EditNotice.vue';
 import FieldDisplay from '../components/FieldDisplay.vue';
 import FieldEditor from '../components/FieldEditor.vue';
@@ -25,7 +26,7 @@ const form = ref<Partial<EntityRecord>>({ ext: {} });
 const errors = ref<Record<string, string>>({});
 const saving = ref(false);
 const title = ref('');
-const live = id.value ? useLiveRecord(entity.value, id.value) : undefined;
+const live = id.value ? useLiveRecord(entity.value, id.value, { editing: true }) : undefined;
 const others = computed(() => live?.others.value ?? []);
 /** each field's value when this edit started: what we send as `base`, so the server can spot clashes */
 const base = ref<Record<string, unknown>>({});
@@ -81,6 +82,13 @@ function saveChanges(data: Partial<EntityRecord>) {
   return apiFetch<EntityRecord>(`/api/${entity.value.path}/${id.value}`, { method: 'PATCH', body: { changes, base: from } });
 }
 
+function cancel() {
+  // not back(): a tab opened straight on this form has nowhere to go back to, and would stay here
+  if (id.value) router.replace(`/${entity.value.path}/${id.value}`);
+  else if (window.history.state?.back) router.back(); // keeps the list's filters
+  else router.replace(`/${entity.value.path}`);
+}
+
 async function save() {
   errors.value = {};
   const parsed = schema.value.safeParse(form.value);
@@ -111,6 +119,7 @@ async function save() {
   <div class="page">
     <div class="page-header">
       <h1>{{ id ? `Edit ${title || entity.label.toLowerCase()}` : `New ${entity.label.toLowerCase()}` }}</h1>
+      <EditingNow :editors="live?.editors.value ?? []" />
     </div>
     <EditNotice :entity="entity" :events="others" :form="form" @use="useTheirs" />
     <form class="stack" data-testid="entity-form" @submit.prevent="save">
@@ -133,7 +142,7 @@ async function save() {
       </section>
       <div class="page-header">
         <span style="flex: 1" />
-        <Button label="Cancel" severity="secondary" text @click="router.back()" />
+        <Button label="Cancel" severity="secondary" text data-testid="btn-cancel" @click="cancel" />
         <Button type="submit" label="Save" icon="pi pi-check" :loading="saving" data-testid="btn-save" />
       </div>
     </form>

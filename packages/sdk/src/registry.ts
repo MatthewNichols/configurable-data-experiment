@@ -127,6 +127,13 @@ export interface FieldPatch {
 
 export type FieldConflicts = Record<string, { base: unknown; current: unknown; yours: unknown }>;
 
+/** A page with a record open in its edit form; the same person has one entry per page. */
+export interface RecordEditor {
+  clientId: string;
+  /** null when nobody was picked */
+  user: { id: string; name: string } | null;
+}
+
 /** One saved change, as streamed by `GET /api/events`. */
 export interface ChangeEvent {
   op: 'create' | 'update' | 'delete';

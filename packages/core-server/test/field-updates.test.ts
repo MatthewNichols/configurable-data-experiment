@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ChangeEvent, EntityRecord } from '@cde/sdk';
+import type { ChangeEvent, RecordEditor, EntityRecord } from '@cde/sdk';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startTestInstall, type TestInstall } from '@cde/testkit';
 
@@ -87,28 +87,53 @@ describe('PATCH merges by field', () => {
 });
 
 describe('GET /api/events', () => {
-  async function listen(query: string) {
+  async function listen(query: string, cookie = '') {
     const stop = new AbortController();
-    const res = await fetch(`${t.url}/api/events?${query}`, { signal: stop.signal });
+    const res = await fetch(`${t.url}/api/events?${query}`, { signal: stop.signal, headers: { cookie } });
     const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = '';
+    const nextWith = async (prefix: string) => {
+      for (;;) {
+        const end = buffer.indexOf('\n\n');
+        if (end < 0) {
+          buffer += (await reader.read()).value ?? '';
+          continue;
+        }
+        const message = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        if (message.startsWith(prefix)) return JSON.parse(message.slice(prefix.length));
+      }
+    };
     return {
       res,
       stop: () => stop.abort(),
-      async next(): Promise<ChangeEvent> {
-        for (;;) {
-          const end = buffer.indexOf('\n\n');
-          if (end < 0) {
-            buffer += (await reader.read()).value ?? '';
-            continue;
-          }
-          const message = buffer.slice(0, end);
-          buffer = buffer.slice(end + 2);
-          if (message.startsWith('data: ')) return JSON.parse(message.slice(6));
-        }
-      },
+      next: (): Promise<ChangeEvent> => nextWith('data: '),
+      nextEditors: (): Promise<RecordEditor[]> => nextWith('event: editors\ndata: '),
     };
   }
+
+  it('tells pages on a record who is editing it, until they leave', async () => {
+    const [car, other] = [await newCar(), await newCar()];
+    const cookie = (await fetch(`${t.url}/api/session`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userId: ada.id }),
+    })).headers.getSetCookie()[0].split(';')[0];
+    const on = (id: string, rest = '') => `entity=Car&id=${id}${rest}`;
+    const viewer = await listen(on(car.id, '&client=viewer'));
+    expect(await viewer.nextEditors()).toEqual([]);
+
+    const elsewhere = await listen(on(other.id, '&client=x&editing=1')); // another record
+    const first = await listen(on(car.id, '&client=tab-1&editing=1'), cookie);
+    const adaEditor = { clientId: 'tab-1', user: { id: ada.id, name: 'Ada' } };
+    expect(await viewer.nextEditors()).toEqual([adaEditor]);
+    const second = await listen(on(car.id, '&client=tab-2&editing=1'));
+    expect(await second.nextEditors()).toEqual([adaEditor, { clientId: 'tab-2', user: null }]);
+    expect(await viewer.nextEditors()).toHaveLength(2);
+    first.stop();
+    expect(await viewer.nextEditors()).toEqual([{ clientId: 'tab-2', user: null }]);
+    for (const s of [viewer, elsewhere, second]) s.stop();
+  });
 
   it('streams who changed which fields of a record, and nothing else', async () => {
     const [car, other] = [await newCar(), await newCar()];

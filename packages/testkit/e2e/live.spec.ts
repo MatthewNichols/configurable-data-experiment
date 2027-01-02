@@ -1,3 +1,4 @@
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { apiCreate, loadRegistry, sampleInput } from '../src/e2e.ts';
 
@@ -130,3 +131,115 @@ test('edits of different fields merge; a clash asks, field by field', async ({ b
   const saved = await (await alice.request.get(`/api/customers/${id}`)).json();
   expect(saved).toMatchObject({ firstName: 'Alice first', lastName: '9 Bob lastName', phone: '9 Bob phone', email: 'alice-was-here@example.com' });
 });
+
+test('the edit form shows who else is editing, while they are', async ({ browser, baseURL }) => {
+  const edit = `/customers/${id}/edit`;
+  const alice = await open(browser, baseURL!, 'Alice Martin', edit);
+  const bob = await open(browser, baseURL!, 'Bob Keller', `/customers/${id}`);
+  pages = [alice, bob];
+  const seenBy = (page: Page) => page.getByTestId('editing-now');
+  await expect(input(alice, 'phone')).toHaveValue('1');
+  await expect(seenBy(alice)).toHaveCount(0); // Bob is only looking
+
+  await bob.getByTestId('btn-edit').click();
+  await expect(seenBy(alice)).toHaveText('Bob Keller is also editing');
+  await expect(seenBy(bob)).toHaveText('Alice Martin is also editing');
+
+  const carol = await open(browser, baseURL!, 'Carol Singh', edit);
+  pages.push(carol);
+  await expect(seenBy(alice)).toHaveText('Bob Keller and Carol Singh are also editing');
+  await carol.close();
+  await expect(seenBy(alice)).toHaveText('Bob Keller is also editing');
+
+  // Bob hands over to Carol without leaving the form
+  await bob.getByTestId('user-picker').locator('.p-select').click();
+  await bob.getByRole('option', { name: 'Carol Singh', exact: true }).click();
+  await expect(seenBy(alice)).toHaveText('Carol Singh is also editing');
+
+  await input(bob, 'phone').fill('2');
+  await bob.getByTestId('btn-save').click();
+  await expect(seenBy(alice)).toHaveCount(0);
+
+  const secondTab = await alice.context().newPage();
+  await secondTab.goto(edit);
+  await expect(seenBy(alice)).toHaveText('You are also editing this in another tab');
+});
+
+test('cancelling an edit leaves it, also in a tab with no history', async ({ browser, baseURL }) => {
+  const detail = `/customers/${id}`;
+  const alice = await open(browser, baseURL!, 'Alice Martin', `${detail}/edit`);
+  const bob = await open(browser, baseURL!, 'Bob Keller', detail);
+  pages = [alice, bob];
+  const seen = alice.getByTestId('editing-now');
+  const cancel = async (page: Page) => {
+    await expect(seen).toHaveText('Bob Keller is also editing');
+    await page.getByTestId('btn-cancel').click();
+    await expect(page).toHaveURL(new RegExp(`${detail}$`));
+    await expect(seen).toHaveCount(0);
+  };
+  await bob.getByTestId('btn-edit').click();
+  await cancel(bob);
+
+  const popup = bob.waitForEvent('popup'); // a new tab straight on the form: nothing to go back to
+  await bob.evaluate((url) => void window.open(url), `${detail}/edit`);
+  await cancel(await popup);
+});
+
+/**
+ * Like VS Code's port forwarding: when the browser closes a connection, the server's side stays open,
+ * so the server cannot tell from the connection that a page has gone.
+ */
+async function holdingProxy(target: URL) {
+  const upstreams: Socket[] = [];
+  const server = createServer((browser) => {
+    const upstream = connect(Number(target.port), target.hostname);
+    upstreams.push(upstream);
+    browser.on('data', (d) => upstream.write(d));
+    upstream.on('data', (d) => browser.writable && browser.write(d));
+    upstream.on('end', () => browser.end());
+    for (const s of [browser, upstream]) s.on('error', () => {});
+  });
+  await new Promise<void>((done) => server.listen(0, done));
+  return {
+    url: `http://localhost:${(server.address() as AddressInfo).port}`,
+    close: () => {
+      upstreams.forEach((s) => s.destroy());
+      server.close();
+    },
+  };
+}
+
+for (const via of ['directly', 'through a proxy that holds connections open'])
+  test(`both edit, then leave in every way, ${via}: nobody stays listed`, async ({ browser, baseURL }) => {
+    const proxy = via === 'directly' ? undefined : await holdingProxy(new URL(baseURL!));
+    try {
+      const url = proxy?.url ?? baseURL!;
+      const detail = `/customers/${id}`;
+      const alice = await open(browser, url, 'Alice Martin', detail);
+      const carol = await open(browser, url, 'Carol Singh', detail);
+      pages = [alice, carol];
+      const seenBy = (page: Page) => page.getByTestId('editing-now');
+      const bothEdit = async () => {
+        await alice.getByTestId('btn-edit').click();
+        if (!carol.url().endsWith('/edit')) await carol.getByTestId('btn-edit').click();
+        await expect(seenBy(alice)).toHaveText('Carol Singh is also editing');
+        await expect(seenBy(carol)).toHaveText('Alice Martin is also editing');
+      };
+      for (let round = 0; round < 2; round++) {
+        await bothEdit();
+        await alice.getByTestId('btn-cancel').click();
+        await expect(seenBy(carol)).toHaveCount(0);
+        await carol.getByTestId('btn-cancel').click();
+        await expect(carol).toHaveURL(new RegExp(`${detail}$`));
+      }
+      await bothEdit();
+      await alice.goto('/customers'); // leaves the page without the app closing anything
+      await expect(seenBy(carol)).toHaveCount(0);
+      await alice.goto(detail);
+      await bothEdit();
+      await alice.close({ runBeforeUnload: true }); // closing the tab, as a person would
+      await expect(seenBy(carol)).toHaveCount(0);
+    } finally {
+      proxy?.close();
+    }
+  });
