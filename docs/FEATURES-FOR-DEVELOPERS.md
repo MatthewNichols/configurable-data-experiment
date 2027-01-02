@@ -116,7 +116,7 @@ notice is dismissed. To do the same on a custom page, wrap each field in `Change
 On the edit form, the notice lists each field someone else changed with its new value, and "Use this value" puts that
 value in the form. Ignoring it is safe: a field you have not edited is never sent, so their change stands.
 
-**The edit form shows who else is editing.** Saving, cancelling or closing the tab takes a page off the list at
+**The detail page and edit form show who is editing.** Saving, cancelling or closing the tab takes a page off the list at
 once. `useLiveRecord(entity, id, { editing: true })` lists your page, and the
 `editors` it returns are the other pages; show them with `EditingNow`. Pages report
 in every 30 seconds, so one that crashes or loses its network is dropped after about three minutes. None of this relies

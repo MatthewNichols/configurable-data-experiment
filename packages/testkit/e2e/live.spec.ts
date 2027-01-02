@@ -140,6 +140,7 @@ test('the edit form shows who else is editing, while they are', async ({ browser
   const seenBy = (page: Page) => page.getByTestId('editing-now');
   await expect(input(alice, 'phone')).toHaveValue('1');
   await expect(seenBy(alice)).toHaveCount(0); // Bob is only looking
+  await expect(seenBy(bob)).toHaveText('Alice Martin is editing'); // and knows before he clicks Edit
 
   await bob.getByTestId('btn-edit').click();
   await expect(seenBy(alice)).toHaveText('Bob Keller is also editing');
@@ -159,8 +160,11 @@ test('the edit form shows who else is editing, while they are', async ({ browser
   await input(bob, 'phone').fill('2');
   await bob.getByTestId('btn-save').click();
   await expect(seenBy(alice)).toHaveCount(0);
+  await expect(seenBy(bob)).toHaveText('Alice Martin is editing');
 
   const secondTab = await alice.context().newPage();
+  await secondTab.goto(`/customers/${id}`);
+  await expect(seenBy(secondTab)).toHaveText('You are editing this in another tab');
   await secondTab.goto(edit);
   await expect(seenBy(alice)).toHaveText('You are also editing this in another tab');
 });

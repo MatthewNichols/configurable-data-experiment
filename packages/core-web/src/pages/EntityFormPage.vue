@@ -141,7 +141,7 @@ async function save() {
   <div class="page">
     <div class="page-header">
       <h1>{{ id ? `Edit ${title || entity.label.toLowerCase()}` : `New ${entity.label.toLowerCase()}` }}</h1>
-      <EditingNow :editors="live?.editors.value ?? []" />
+      <EditingNow :editors="live?.editors.value ?? []" also />
     </div>
     <EditNotice :entity="entity" :events="others" :form="form" @use="useTheirs" />
     <form class="stack" data-testid="entity-form" @submit.prevent="save">
