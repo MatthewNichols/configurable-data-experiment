@@ -18,10 +18,18 @@ const visible = ref(false);
         <div id="opt-autosave-help" class="muted">Save each field as you edit it. New records still need Save. Applies to this browser.</div>
       </div>
     </div>
+    <div class="option">
+      <ToggleSwitch v-model="editOptions.autofill" input-id="opt-autofill" aria-describedby="opt-autofill-help" data-testid="opt-autofill" />
+      <div>
+        <label for="opt-autofill">Auto fill</label>
+        <div id="opt-autofill-help" class="muted">Update fields you have not edited when someone else changes them. When off, you are offered the new value instead.</div>
+      </div>
+    </div>
   </Dialog>
 </template>
 
 <style scoped>
+.option + .option { margin-top: 1.25rem; }
 .option { display: flex; gap: 0.75rem; align-items: flex-start; }
 .option > :first-child { flex: none; }
 .option label { font-weight: 600; }

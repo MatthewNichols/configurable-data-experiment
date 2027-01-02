@@ -98,6 +98,7 @@ test('a clash holds back that field until it is settled', async ({ page }) => {
   await page.goto(`/customers/${id}/edit`);
   await expect(input(page, 'phone')).toHaveValue('1');
   await setAutosave(page, true);
+  await input(page, 'phone').focus();
   await other(page, { phone: '2' });
   await expect(page.getByTestId('notice-phone')).toContainText('to 2');
 
@@ -110,9 +111,69 @@ test('a clash holds back that field until it is settled', async ({ page }) => {
   await expect(page.getByTestId('notice-phone')).toHaveCount(0); // theirs is no longer the current value
 
   await other(page, { phone: '4' });
-  await page.getByTestId('notice-phone').getByTestId('use-value').click();
-  await expect(input(page, 'phone')).toHaveValue('4');
-  await input(page, 'phone').fill('5'); // no clash: we took theirs first
+  await expect(input(page, 'phone')).toHaveValue('4'); // saved and left, so it follows theirs
+  await input(page, 'phone').fill('5'); // no clash: theirs was already in the form
   await expectSaved(page, { phone: '5' });
   await expect(page.getByTestId('conflict-phone')).toHaveCount(0);
+});
+
+test('auto fill can be turned off, and catches up when turned on again', async ({ page }) => {
+  const toggle = async () => {
+    await page.getByTestId('btn-edit-options').click();
+    await page.getByTestId('opt-autofill').click();
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await page.goto(`/customers/${id}/edit`);
+  await expect(input(page, 'phone')).toHaveValue('1');
+  await toggle();
+  await page.reload(); // remembered
+  await expect(input(page, 'phone')).toHaveValue('1');
+  await expect(page.getByTestId('btn-save')).toBeVisible(); // the other option is unaffected
+
+  await other(page, { phone: '2', email: 'theirs@example.com' });
+  await expect(page.getByTestId('notice-email').getByTestId('use-value')).toBeVisible();
+  await page.getByTestId('notice-phone').getByTestId('use-value').click();
+  await expect(input(page, 'phone')).toHaveValue('2');
+  await expect(input(page, 'email')).not.toHaveValue('theirs@example.com');
+
+  await toggle();
+  await expect(input(page, 'email')).toHaveValue('theirs@example.com');
+  await expect(page.getByTestId('filled-email')).toHaveCount(1);
+});
+
+test('two people auto saving see each other in their forms', async ({ browser, baseURL }) => {
+  const pages: Page[] = [];
+  for (let i = 0; i < 2; i++) {
+    const page = await (await browser.newContext({ baseURL })).newPage();
+    await page.addInitScript(() => localStorage.setItem('cde.editOptions', '{"autosave":true}'));
+    await page.goto(`/customers/${id}/edit`);
+    await expect(input(page, 'phone')).toHaveValue('1');
+    pages.push(page);
+  }
+  const [a, b] = pages;
+  for (let round = 1; round <= 3; round++) {
+    await input(a, 'phone').fill(`a${round}`);
+    await input(b, 'lastName').fill(`b${round}`);
+    await input(a, 'email').focus();
+    await input(b, 'email').focus();
+    for (const p of pages) {
+      await expect(input(p, 'phone')).toHaveValue(`a${round}`);
+      await expect(input(p, 'lastName')).toHaveValue(`b${round}`);
+    }
+  }
+  // the same field, in turn: each edit starts from the other's value, so nothing clashes
+  await input(b, 'phone').fill('b-phone');
+  await input(b, 'email').focus();
+  await expect(input(a, 'phone')).toHaveValue('b-phone');
+  await input(a, 'phone').fill('a-phone');
+  await input(a, 'email').focus();
+  await expect(input(b, 'phone')).toHaveValue('a-phone');
+  for (const p of pages) {
+    await expect(p.getByTestId('conflict-phone')).toHaveCount(0);
+    await expect(status(p)).toHaveText('All changes saved');
+  }
+  await expectSaved(a, { phone: 'a-phone', lastName: 'b3' });
+  for (const p of pages) await p.context().close();
 });

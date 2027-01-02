@@ -71,7 +71,7 @@ test('a changed field is highlighted until dismissed', async ({ browser, baseURL
   await expect(mark).toHaveText(/was\s+4$/);
 });
 
-test('the edit form offers the value someone else saved', async ({ browser, baseURL }) => {
+test('the edit form fills in untouched fields and offers values for the others', async ({ browser, baseURL }) => {
   const alice = await open(browser, baseURL!, 'Alice Martin', `/customers/${id}/edit`);
   const bob = await open(browser, baseURL!, 'Bob Keller', `/customers/${id}`);
   pages = [alice, bob];
@@ -86,19 +86,23 @@ test('the edit form offers the value someone else saved', async ({ browser, base
   const lastName = alice.getByTestId('notice-lastName');
   await expect(phone).toContainText(`Bob Keller changed ${label('phone')} to 2`);
   await expect(lastName).toContainText('to Bob last');
-  await expect(input(alice, 'phone')).toHaveValue('1'); // nothing moves until she asks
-  await expect(input(alice, 'lastName')).toHaveValue('Alice last');
-
-  await phone.getByTestId('use-value').click();
-  await expect(input(alice, 'phone')).toHaveValue('2');
+  await expect(input(alice, 'phone')).toHaveValue('2'); // she had not touched it
+  await expect(alice.getByTestId('filled-phone')).toHaveCount(1);
   await expect(phone.getByTestId('use-value')).toHaveCount(0);
+  await expect(input(alice, 'lastName')).toHaveValue('Alice last'); // she had
+  await expect(alice.getByTestId('filled-lastName')).toHaveCount(0);
   await lastName.getByTestId('use-value').click(); // replaces what she typed
   await expect(input(alice, 'lastName')).toHaveValue('Bob last');
   await expect(input(alice, 'email')).toHaveValue('alice-typed@example.com');
 
-  await patch({ phone: '3' }); // changed again: offered again
+  await input(alice, 'phone').focus(); // now it must not change under her hands
+  await expect(alice.getByTestId('filled-phone')).toHaveCount(0);
+  await patch({ phone: '3' });
   await expect(phone).toContainText('to 3');
-  await phone.getByTestId('use-value').click();
+  await expect(phone.getByTestId('use-value')).toBeVisible();
+  await expect(input(alice, 'phone')).toHaveValue('2');
+  await input(alice, 'email').focus(); // left without typing, so it catches up
+  await expect(input(alice, 'phone')).toHaveValue('3');
   await alice.getByTestId('btn-save').click();
   await expect(alice).toHaveURL(new RegExp(`/customers/${id}$`)); // no conflict
   const saved = await (await alice.request.get(`/api/customers/${id}`)).json();
@@ -111,13 +115,13 @@ test('edits of different fields merge; a clash asks, field by field', async ({ b
   pages = [alice, bob];
   for (const p of pages) await expect(input(p, 'phone')).toHaveValue('1');
 
+  await input(alice, 'email').fill('alice-was-here@example.com'); // only Alice
+  await input(alice, 'firstName').fill('Alice first'); // both
+  await input(alice, 'lastName').fill('Alice last'); // both
   for (const key of ['firstName', 'lastName', 'phone']) await input(bob, key).fill(`9 Bob ${key}`);
   await bob.getByTestId('btn-save').click();
   await expect(alice.getByTestId('change-notice')).toContainText('Bob Keller changed');
 
-  await input(alice, 'email').fill('alice-was-here@example.com'); // only Alice
-  await input(alice, 'firstName').fill('Alice first'); // both
-  await input(alice, 'lastName').fill('Alice last'); // both
   await alice.getByTestId('btn-save').click();
   await expect(alice.getByTestId('conflict-firstName')).toContainText('Bob Keller changed this to 9 Bob firstName');
   await expect(alice.getByTestId('conflict-phone')).toHaveCount(0);

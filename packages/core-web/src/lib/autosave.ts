@@ -22,6 +22,7 @@ export function useAutosave(o: {
   errors: Ref<Record<string, string>>;
   conflicts: Ref<FieldConflicts>;
   others: Ref<ChangeEvent[]>;
+  /** brings the other fields up to date */
   saved: (rec: EntityRecord) => void;
 }) {
   const fields = o.entity.fields.filter((f) => !f.readOnly && f.source !== 'computed').map((f) => ({ f, schema: fieldSchema(f) }));
@@ -55,13 +56,12 @@ export function useAutosave(o: {
 
   function applySaved(rec: EntityRecord, sent: Map<string, { raw: unknown; value: unknown }>, superseded: ChangeEvent[]) {
     for (const { f } of fields) {
-      const now = getFieldValue(rec, f) ?? null;
-      const inForm = getFieldValue(o.form.value, f) ?? null;
       const mine = sent.get(f.key);
-      // a save hook may have adjusted what we sent, or set other fields; leave anything edited meanwhile alone
-      const adjusted = mine ? inForm === mine.raw && !sameValue(now, mine.value) : sameValue(inForm, o.base.value[f.key]) && !sameValue(now, inForm);
-      if (adjusted) setFieldValue(o.form.value, f, now);
-      if (mine || adjusted) o.base.value[f.key] = now;
+      if (!mine) continue;
+      const now = getFieldValue(rec, f) ?? null;
+      // a save hook may have adjusted what we sent; leave it alone if it was edited meanwhile
+      if (!sameValue(now, mine.value) && (getFieldValue(o.form.value, f) ?? null) === mine.raw) setFieldValue(o.form.value, f, now);
+      o.base.value[f.key] = now;
     }
     // what others did to these fields before this save is history: offering it again would be wrong
     for (const e of superseded) e.changes = Object.fromEntries(Object.entries(e.changes).filter(([k]) => !sent.has(k)));

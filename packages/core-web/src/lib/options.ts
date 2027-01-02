@@ -2,13 +2,15 @@ import { reactive, watch } from 'vue';
 
 /** Editing preferences. Per browser, like list columns, not per user. */
 const KEY = 'cde.editOptions';
-const defaults = { autosave: false };
+const defaults = { autosave: false, autofill: true };
 
 function read(): typeof defaults {
   try {
-    return { autosave: JSON.parse(localStorage.getItem(KEY) ?? '{}')?.autosave === true };
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    const pick = (k: keyof typeof defaults) => (typeof saved?.[k] === 'boolean' ? saved[k] : defaults[k]);
+    return { autosave: pick('autosave'), autofill: pick('autofill') };
   } catch {
-    return defaults; // unreadable storage
+    return { ...defaults }; // unreadable storage
   }
 }
 

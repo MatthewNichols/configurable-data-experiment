@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
 import { useToast } from 'primevue/usetoast';
@@ -37,7 +37,7 @@ const conflicts = ref<FieldConflicts>({});
 const autosaving = computed(() => !!id.value && editOptions.autosave);
 const autosave =
   live && id.value
-    ? useAutosave({ enabled: autosaving, entity: entity.value, id: id.value, form, base, errors, conflicts, others: live.others, saved: (rec) => (title.value = recordTitle(entity.value, rec)) })
+    ? useAutosave({ enabled: autosaving, entity: entity.value, id: id.value, form, base, errors, conflicts, others: live.others, saved: catchUp })
     : undefined;
 
 const editable = computed(() => entity.value.fields.filter((f) => !f.readOnly));
@@ -55,7 +55,48 @@ onMounted(async () => {
   const f: Partial<EntityRecord> = { ext: {} };
   for (const field of editable.value) setFieldValue(f, field, getFieldValue(rec, field) ?? null);
   form.value = f;
+  newest = rec;
+  if (live?.record.value) catchUp(live.record.value);
 });
+
+/** the newest version of the record seen so far; set once the form is loaded */
+let newest: EntityRecord | undefined;
+const focused = ref<string>();
+/** fields filled in with someone else's value, counted to restart the flash; marked until visited */
+const filled = ref<Record<string, number>>({});
+
+/**
+ * Brings fields this user has not edited up to date. The one they are in is left alone, so that it
+ * cannot change under their hands; the notice offers the new value instead.
+ */
+function catchUp(rec: EntityRecord) {
+  if (!newest) return;
+  // answers can arrive out of order
+  if (String(rec.updatedAt) >= String(newest.updatedAt)) newest = rec;
+  title.value = recordTitle(entity.value, newest);
+  if (!editOptions.autofill) return;
+  for (const f of editable.value) {
+    const now = getFieldValue(newest, f) ?? null;
+    const known = base.value[f.key];
+    if (f.key === focused.value || sameValue(now, known) || !sameValue(getFieldValue(form.value, f), known)) continue;
+    base.value[f.key] = now;
+    setFieldValue(form.value, f, now);
+    delete errors.value[f.key];
+    filled.value[f.key] = (filled.value[f.key] ?? 0) + 1;
+  }
+}
+if (live) watch(live.record, (rec) => rec && catchUp(rec));
+watch(() => editOptions.autofill, () => newest && catchUp(newest)); // turned on: fill in what was missed
+
+function enter(key: string) {
+  focused.value = key;
+  delete filled.value[key];
+}
+function leave() {
+  focused.value = undefined;
+  if (newest) catchUp(newest);
+  if (autosaving.value) void autosave?.leave();
+}
 
 function value(key: string) {
   return getFieldValue(form.value, entity.value.fields.find((f) => f.key === key)!);
@@ -150,7 +191,8 @@ async function save() {
           {{ s.label }} <span v-if="s.module" class="module-badge">module: {{ s.module }}</span>
         </h2>
         <div class="form-grid">
-          <div v-for="f in s.fields" :key="f.key" @focusout="autosaving && autosave?.leave()">
+          <div v-for="f in s.fields" :key="f.key" class="cell" @focusin="enter(f.key)" @focusout="leave">
+            <span v-if="filled[f.key]" :key="filled[f.key]" class="filled" :data-testid="`filled-${f.key}`" />
             <FieldEditor :field="f" :error="errors[f.key]" :model-value="value(f.key)" @update:model-value="(v) => update(f.key, v)" />
             <div v-if="conflicts[f.key]" class="conflict" :data-testid="`conflict-${f.key}`">
               {{ changedBy(f.key) }} changed this to <FieldDisplay :entity="entity" :field="f" :record="withValue(form, f, conflicts[f.key].current)" plain />
@@ -180,6 +222,15 @@ async function save() {
 </template>
 
 <style scoped>
+.cell { position: relative; isolation: isolate; }
+/* behind the field and larger than it, so nothing on the page moves */
+.filled { position: absolute; inset: -0.4rem; z-index: -1; border-radius: 6px; background: var(--p-yellow-100); animation: filled 1.5s ease-out; }
+@keyframes filled {
+  from { background: var(--p-yellow-300); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .filled { animation: none; }
+}
 .status { flex: 1; text-align: right; font-size: 0.9rem; }
 .status.blocked { color: var(--p-red-600); }
 .conflict { margin-top: 0.35rem; padding: 0.4rem 0.6rem; border-left: 3px solid var(--p-orange-400); background: var(--p-orange-50); font-size: 0.85rem; }
