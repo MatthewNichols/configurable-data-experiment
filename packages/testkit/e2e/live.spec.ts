@@ -70,6 +70,40 @@ test('a changed field is highlighted until dismissed', async ({ browser, baseURL
   await expect(mark).toHaveText(/was\s+4$/);
 });
 
+test('the edit form offers the value someone else saved', async ({ browser, baseURL }) => {
+  const alice = await open(browser, baseURL!, 'Alice Martin', `/customers/${id}/edit`);
+  const bob = await open(browser, baseURL!, 'Bob Keller', `/customers/${id}`);
+  pages = [alice, bob];
+  await expect(input(alice, 'phone')).toHaveValue('1');
+  await input(alice, 'email').fill('alice-typed@example.com');
+  await input(alice, 'lastName').fill('Alice last');
+  const patch = async (changes: Record<string, string>) =>
+    expect((await bob.request.patch(`/api/customers/${id}`, { data: { changes } })).ok()).toBe(true);
+  await patch({ phone: '2', lastName: 'Bob last' });
+
+  const phone = alice.getByTestId('notice-phone');
+  const lastName = alice.getByTestId('notice-lastName');
+  await expect(phone).toContainText(`Bob Keller changed ${label('phone')} to 2`);
+  await expect(lastName).toContainText('to Bob last');
+  await expect(input(alice, 'phone')).toHaveValue('1'); // nothing moves until she asks
+  await expect(input(alice, 'lastName')).toHaveValue('Alice last');
+
+  await phone.getByTestId('use-value').click();
+  await expect(input(alice, 'phone')).toHaveValue('2');
+  await expect(phone.getByTestId('use-value')).toHaveCount(0);
+  await lastName.getByTestId('use-value').click(); // replaces what she typed
+  await expect(input(alice, 'lastName')).toHaveValue('Bob last');
+  await expect(input(alice, 'email')).toHaveValue('alice-typed@example.com');
+
+  await patch({ phone: '3' }); // changed again: offered again
+  await expect(phone).toContainText('to 3');
+  await phone.getByTestId('use-value').click();
+  await alice.getByTestId('btn-save').click();
+  await expect(alice).toHaveURL(new RegExp(`/customers/${id}$`)); // no conflict
+  const saved = await (await alice.request.get(`/api/customers/${id}`)).json();
+  expect(saved).toMatchObject({ phone: '3', lastName: 'Bob last', email: 'alice-typed@example.com' });
+});
+
 test('edits of different fields merge; a clash asks, field by field', async ({ browser, baseURL }) => {
   const alice = await open(browser, baseURL!, 'Alice Martin', `/customers/${id}/edit`);
   const bob = await open(browser, baseURL!, 'Bob Keller', `/customers/${id}/edit`);

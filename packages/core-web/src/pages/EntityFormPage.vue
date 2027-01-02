@@ -4,11 +4,12 @@ import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
 import { useToast } from 'primevue/usetoast';
 import { ApiError, apiFetch } from '@cde/sdk/web';
-import { entityInputSchema, flattenIssues, getFieldValue, recordTitle, sameValue, setFieldValue, type EntityRecord, type FieldConflicts, type RegistryField } from '@cde/sdk';
-import ChangeNotice from '../components/ChangeNotice.vue';
+import { entityInputSchema, flattenIssues, getFieldValue, recordTitle, sameValue, setFieldValue, type EntityRecord, type FieldConflicts } from '@cde/sdk';
+import EditNotice from '../components/EditNotice.vue';
 import FieldDisplay from '../components/FieldDisplay.vue';
 import FieldEditor from '../components/FieldEditor.vue';
 import { useCde } from '../lib/context.ts';
+import { withValue } from '../lib/fields.ts';
 import { useLiveRecord } from '../lib/live.ts';
 
 const route = useRoute();
@@ -54,21 +55,19 @@ function update(key: string, v: unknown) {
   setFieldValue(form.value, entity.value.fields.find((f) => f.key === key)!, v);
 }
 
-function resolve(key: string, keepMine: boolean) {
-  const { current } = conflicts.value[key];
-  base.value[key] = current; // we have now seen their value, so saving over it is deliberate
-  if (!keepMine) update(key, current);
+/** Put someone else's value in the form, replacing whatever was there. */
+function useTheirs(key: string, theirs: unknown) {
+  base.value[key] = theirs; // already saved, so it is not a change of ours
+  update(key, theirs);
+  delete conflicts.value[key];
+  delete errors.value[key];
+}
+function keepMine(key: string) {
+  base.value[key] = conflicts.value[key].current; // we have now seen their value, so saving over it is deliberate
   delete conflicts.value[key];
 }
 /** who last changed this field while the form was open, if we saw it happen */
 const changedBy = (key: string) => others.value.findLast((e) => key in e.changes)?.user?.name ?? 'Someone else';
-/** FieldDisplay renders from a record */
-function asRecord(field: RegistryField, v: unknown): EntityRecord {
-  const rec: EntityRecord = { id: '', ext: {} };
-  setFieldValue(rec, field, v);
-  return rec;
-}
-
 /** Sends only the fields this user changed. */
 function saveChanges(data: Partial<EntityRecord>) {
   const changes: Record<string, unknown> = {};
@@ -113,7 +112,7 @@ async function save() {
     <div class="page-header">
       <h1>{{ id ? `Edit ${title || entity.label.toLowerCase()}` : `New ${entity.label.toLowerCase()}` }}</h1>
     </div>
-    <ChangeNotice :entity="entity" :events="others" />
+    <EditNotice :entity="entity" :events="others" :form="form" @use="useTheirs" />
     <form class="stack" data-testid="entity-form" @submit.prevent="save">
       <section v-for="s in sections" :key="s.key" class="card" :data-testid="`section-${s.key}`">
         <h2 class="section-title">
@@ -123,10 +122,10 @@ async function save() {
           <div v-for="f in s.fields" :key="f.key">
             <FieldEditor :field="f" :error="errors[f.key]" :model-value="value(f.key)" @update:model-value="(v) => update(f.key, v)" />
             <div v-if="conflicts[f.key]" class="conflict" :data-testid="`conflict-${f.key}`">
-              {{ changedBy(f.key) }} changed this to <FieldDisplay :entity="entity" :field="f" :record="asRecord(f, conflicts[f.key].current)" />
+              {{ changedBy(f.key) }} changed this to <FieldDisplay :entity="entity" :field="f" :record="withValue(form, f, conflicts[f.key].current)" plain />
               <div>
-                <Button label="Keep mine" size="small" text data-testid="keep-mine" @click="resolve(f.key, true)" />
-                <Button label="Use theirs" size="small" text data-testid="use-theirs" @click="resolve(f.key, false)" />
+                <Button label="Keep mine" size="small" text data-testid="keep-mine" @click="keepMine(f.key)" />
+                <Button label="Use theirs" size="small" text data-testid="use-theirs" @click="useTheirs(f.key, conflicts[f.key].current)" />
               </div>
             </div>
           </div>

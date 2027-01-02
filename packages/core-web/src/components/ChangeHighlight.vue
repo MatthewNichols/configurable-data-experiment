@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { sameValue, setFieldValue, type ChangeEvent, type EntityRecord, type RegistryEntity, type RegistryField } from '@cde/sdk';
+import { sameValue, type ChangeEvent, type EntityRecord, type RegistryEntity, type RegistryField } from '@cde/sdk';
 import FieldDisplay from './FieldDisplay.vue';
+import { withValue } from '../lib/fields.ts';
 
 /**
  * Wraps one field on a page. Once someone else changes it, the field flashes, then stays tinted with
@@ -16,9 +17,7 @@ const change = computed(() => {
   const from = mine[0].changes[props.field.key].from;
   // changed and then put back: nothing differs from what this person has already seen
   if (sameValue(from, last.changes[props.field.key].to)) return undefined;
-  const before = JSON.parse(JSON.stringify(props.record)) as EntityRecord;
-  setFieldValue(before, props.field, from);
-  return { name: last.user?.name ?? 'Someone', before, count: mine.length };
+  return { name: last.user?.name ?? 'Someone', before: withValue(props.record, props.field, from), count: mine.length };
 });
 </script>
 

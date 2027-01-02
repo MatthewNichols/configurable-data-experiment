@@ -113,6 +113,9 @@ const { record, others, deleted } = useLiveRecord(entity, id);
 The generic detail page also highlights each changed field, with the person's name and the earlier value, until the
 notice is dismissed. To do the same on a custom page, wrap each field in `ChangeHighlight` and pass it `others`.
 
+On the edit form, the notice lists each field someone else changed with its new value, and "Use this value" puts that
+value in the form. Ignoring it is safe: a field you have not edited is never sent, so their change stands.
+
 Without Vue, use `subscribeToChanges` from `@cde/sdk/web`. Some limits to know about:
 
 - Only entity saves are announced. Module-owned tables, such as service records, are not.
