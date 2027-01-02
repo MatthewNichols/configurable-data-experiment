@@ -1,5 +1,9 @@
 # Plan: Users and sessions on requests
 
+> **Historical.** Built in PR #6. Live updates and conflict detection, which this plan left for later, were built in
+> [PR #7](https://github.com/MatthewNichols/configurable-data-experiment/pull/7). Storing who changed a record has not
+> been built. For the current system, see [features for developers](../docs/FEATURES-FOR-DEVELOPERS.md).
+
 Status (2027-01-01): built.
 
 ## Goal
