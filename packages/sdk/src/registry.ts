@@ -109,3 +109,41 @@ export function recordTitle(entity: RegistryEntity, record: Partial<EntityRecord
 export function findEntityByPath(registry: Registry, path: string): RegistryEntity | undefined {
   return Object.values(registry.entities).find((e) => e.path === path);
 }
+
+/** Field values are primitives; null, undefined and '' all mean "empty". */
+export function sameValue(a: unknown, b: unknown): boolean {
+  return (a === '' ? null : (a ?? null)) === (b === '' ? null : (b ?? null));
+}
+
+/**
+ * Body of `PATCH /api/<entity>/<id>`. Keys are field keys ('color', 'fleet.depot').
+ * `base` holds the values the edit started from: if a field has since become something else, the
+ * whole save is rejected with a 409 and `FieldConflicts`. A field missing from `base` is overwritten.
+ */
+export interface FieldPatch {
+  changes: Record<string, unknown>;
+  base?: Record<string, unknown>;
+}
+
+export type FieldConflicts = Record<string, { base: unknown; current: unknown; yours: unknown }>;
+
+/** A page with a record open in its edit form; the same person has one entry per page. */
+export interface RecordEditor {
+  clientId: string;
+  /** null when nobody was picked */
+  user: { id: string; name: string } | null;
+}
+
+/** One saved change, as streamed by `GET /api/events`. */
+export interface ChangeEvent {
+  op: 'create' | 'update' | 'delete';
+  entity: string;
+  id: string;
+  /** who the request acted for; null when nobody was picked */
+  user: { id: string; name: string } | null;
+  /** the browser page that made the change, so it can ignore its own events */
+  clientId: string | null;
+  at: string;
+  /** by field key; empty for deletes */
+  changes: Record<string, { from: unknown; to: unknown }>;
+}

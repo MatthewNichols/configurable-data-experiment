@@ -40,3 +40,20 @@ test('a customer detail page lists their cars (reverse reference)', async ({ pag
   await page.getByRole('tab', { name: 'Cars' }).click();
   await expect(page.getByTestId('entity-table-Car')).toContainText('Model 3');
 });
+
+test('a module field changed by someone else shows its earlier value with the custom badge', async ({ page, request }) => {
+  const res = await request.post('/api/customers', {
+    data: { firstName: 'Live', lastName: 'Tier', email: `live-tier-${Date.now()}@example.com`, ext: { loyalty: { tier: 'gold' } } },
+  });
+  expect(res.ok(), await res.text()).toBe(true);
+  const { id } = await res.json();
+  const connected = page.waitForResponse((r) => r.url().includes('/api/events'));
+  await page.goto(`/customers/${id}`);
+  await connected;
+  await expect(page.getByTestId('detail-loyalty.tier')).toContainText(/gold/i);
+  const patched = await request.patch(`/api/customers/${id}`, { data: { changes: { 'loyalty.tier': 'silver' } } });
+  expect(patched.ok(), await patched.text()).toBe(true);
+  await expect(page.getByTestId('detail-loyalty.tier')).toContainText(/silver/i);
+  await expect(page.getByTestId('changed-loyalty.tier').getByTestId('tier-badge')).toHaveText(/gold/i);
+  await request.delete(`/api/customers/${id}`);
+});

@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
-import { flattenIssues, type FieldErrors } from '@cde/sdk';
+import { flattenIssues, type FieldConflicts, type FieldErrors } from '@cde/sdk';
 import { ValidationError } from '@cde/sdk/server';
 
 export class HttpError extends Error {
@@ -8,6 +8,7 @@ export class HttpError extends Error {
     readonly status: number,
     message: string,
     readonly fieldErrors?: FieldErrors,
+    readonly conflicts?: FieldConflicts,
   ) {
     super(message);
   }
@@ -38,7 +39,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   }
   const http = err instanceof HttpError ? err : fromPrismaError(err);
   if (http) {
-    res.status(http.status).json({ error: http.message, fieldErrors: http.fieldErrors });
+    res.status(http.status).json({ error: http.message, fieldErrors: http.fieldErrors, conflicts: http.conflicts });
     return;
   }
   console.error(err);

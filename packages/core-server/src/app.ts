@@ -4,11 +4,12 @@ import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { findEntityByPath, type Registry } from '@cde/sdk';
 import type { Logger, ServerContext, ServerModule } from '@cde/sdk/server';
+import { ChangeFeed } from './changes.ts';
 import { EntityService } from './entities/service.ts';
 import { errorHandler, HttpError } from './errors.ts';
 import { ExtensionPoints } from './extensions.ts';
 import type { SearchParams } from './search/builder.ts';
-import { sessionRouter } from './session.ts';
+import { parseClientId, sessionRouter } from './session.ts';
 
 export interface InstallOptions {
   registry: Registry;
@@ -42,7 +43,8 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
   const pool = new pg.Pool({ connectionString: opts.databaseUrl, types } as pg.PoolConfig);
   const db = new Kysely<any>({ dialect: new PostgresDialect({ pool }) });
   const ext = new ExtensionPoints();
-  const service = new EntityService(registry, prisma, db, ext);
+  const changes = new ChangeFeed();
+  const service = new EntityService(registry, prisma, db, ext, (e) => changes.publish(e));
 
   const app = express();
   app.set('query parser', 'extended');
@@ -55,6 +57,26 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
     res.json(registry);
   });
   app.use('/api', sessionRouter(registry, prisma, service));
+  // ?entity=Car&id=<uuid>, both optional; with both, &editing=1&client=<page id> lists the page as an editor.
+  // &stream=<random id> names the stream, for the two routes below
+  app.get('/api/events', (req, res) => {
+    const { entity, id } = req.query;
+    if (entity !== undefined) service.entity(String(entity));
+    const clientId = parseClientId(req.query.client); // EventSource cannot send our header
+    const { user } = req.cde;
+    const editor = entity && id && req.query.editing && clientId ? { clientId, user: user && { id: user.id, name: String(user.name) } } : undefined;
+    const stream = parseClientId(req.query.stream) ?? undefined;
+    changes.stream(res, { entity: entity as string | undefined, id: id as string | undefined, editor, stream });
+  });
+  const streamIds = (body: any): string[] => (Array.isArray(body?.streams) ? body.streams.slice(0, 50).filter(parseClientId) : []);
+  app.post('/api/events/close', (req, res) => {
+    changes.close(streamIds(req.body));
+    res.status(204).end();
+  });
+  app.post('/api/events/alive', (req, res) => {
+    changes.alive(streamIds(req.body));
+    res.status(204).end();
+  });
 
   for (const [name, mod] of Object.entries(opts.modules)) {
     const router = Router();
@@ -100,6 +122,9 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
   app.put('/api/:entity/:id', async (req, res) => {
     res.json(await service.update(entityFromPath(req.params.entity), req.params.id, req.body, req.cde));
   });
+  app.patch('/api/:entity/:id', async (req, res) => {
+    res.json(await service.patch(entityFromPath(req.params.entity), req.params.id, req.body, req.cde));
+  });
   app.delete('/api/:entity/:id', async (req, res) => {
     await service.remove(entityFromPath(req.params.entity), req.params.id, req.cde);
     res.status(204).end();
@@ -119,6 +144,7 @@ export async function createInstall(opts: InstallOptions): Promise<Install> {
     prisma,
     registry,
     async close() {
+      changes.shutdown();
       await db.destroy();
       await prisma.$disconnect();
     },

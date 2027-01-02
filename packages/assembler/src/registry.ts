@@ -49,7 +49,7 @@ const ENTITY_NAME = /^[A-Z][a-zA-Z0-9]*$/;
 /** columns every generated table has, so module entity fields cannot use these names */
 const RESERVED_COLUMNS = new Set(['id', 'ext', 'searchVector', 'createdAt', 'updatedAt']);
 /** first URL segments the app already uses */
-const RESERVED_PATHS = new Set(['api', 'modules', 'new', 'session']);
+const RESERVED_PATHS = new Set(['api', 'modules', 'new', 'session', 'events']);
 /** core tables that are not entities, so module entities cannot use these names */
 const RESERVED_ENTITIES = new Set(['Session']);
 

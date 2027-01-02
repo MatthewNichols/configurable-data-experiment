@@ -24,6 +24,7 @@ export interface TestApi {
   get<T = any>(p: string): Promise<ApiResponse<T>>;
   post<T = any>(p: string, body: unknown): Promise<ApiResponse<T>>;
   put<T = any>(p: string, body: unknown): Promise<ApiResponse<T>>;
+  patch<T = any>(p: string, body: unknown): Promise<ApiResponse<T>>;
   del<T = any>(p: string): Promise<ApiResponse<T>>;
 }
 
@@ -84,6 +85,7 @@ export async function startTestInstall(opts: TestInstallOptions = {}): Promise<T
         get: (p) => call('GET', p),
         post: (p, b) => call('POST', p, b),
         put: (p, b) => call('PUT', p, b),
+        patch: (p, b) => call('PATCH', p, b),
         del: (p) => call('DELETE', p),
       };
     };
@@ -110,6 +112,7 @@ export async function startTestInstall(opts: TestInstallOptions = {}): Promise<T
         return res.body;
       },
       async stop() {
+        server.closeAllConnections(); // event streams would otherwise stay open
         await new Promise((r) => server.close(r));
         await install.close();
         await container?.stop();

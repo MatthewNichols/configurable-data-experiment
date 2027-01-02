@@ -83,6 +83,52 @@ hooks.afterSave('Car', (car, { request }) => logger.info(`${request.user?.name ?
 - **All tabs in a browser share one user.** To act as two people at once, use a private window or a second profile.
 - **In tests**, `await t.as(userId)` returns an API client acting as that user.
 
+## Several people editing the same record
+
+**Saves merge field by field.** The edit form sends only the fields that changed, with the value each had when the
+form loaded:
+
+```http
+PATCH /api/cars/<id>
+{ "changes": { "color": "Blue", "fleet.depot": "north" }, "base": { "color": "Red", "fleet.depot": "south" } }
+```
+
+- **Different fields:** both edits are kept, including two module fields that share the `ext` column.
+- **The same field:** the server replies `409` with `conflicts: { color: { base, current, yours } }` and saves nothing. The
+  form then offers "Keep mine" or "Use theirs" for each clash.
+- **A field left out of `base`** is overwritten without a check. `PUT` still replaces the whole record.
+- **`beforeSave` sees the complete merged record**, and can run more than once if saves overlap, so keep it free of
+  side effects.
+
+**Pages can subscribe to changes.** `GET /api/events` streams each save as a server-sent event, for everything, one
+entity (`?entity=Car`) or one record (`&id=…`). An event says who made the change and gives each field's old and new
+value. In a Vue component:
+
+```ts
+import { ChangeNotice, useLiveRecord } from '@cde/core-web/ui';
+// record refreshes itself; others lists changes made elsewhere since the page opened
+const { record, others, deleted } = useLiveRecord(entity, id);
+```
+
+The generic detail page also highlights each changed field, with the person's name and the earlier value, until the
+notice is dismissed. To do the same on a custom page, wrap each field in `ChangeHighlight` and pass it `others`.
+
+On the edit form, the notice lists each field someone else changed with its new value, and "Use this value" puts that
+value in the form. Ignoring it is safe: a field you have not edited is never sent, so their change stands.
+
+**The edit form shows who else is editing.** Saving, cancelling or closing the tab takes a page off the list at
+once. `useLiveRecord(entity, id, { editing: true })` lists your page, and the
+`editors` it returns are the other pages; show them with `EditingNow`. Pages report
+in every 30 seconds, so one that crashes or loses its network is dropped after about three minutes. None of this relies
+on the connection closing, because proxies such as VS Code's port forwarding can hold it open.
+
+Without Vue, use `subscribeToChanges` from `@cde/sdk/web`. Some limits to know about:
+
+- Only entity saves are announced. Module-owned tables, such as service records, are not.
+- Events are not stored. After a reconnect the record is refreshed, but what was missed is not listed.
+- The feed is in memory, so it assumes one server process per install.
+- Browsers allow about six connections per host over HTTP/1.1, and each open record page holds one.
+
 ## Per-customer installs that stay reproducible
 
 - **`defineCustomer`** sets the title, theme, module list and entity relabelling (for example,
