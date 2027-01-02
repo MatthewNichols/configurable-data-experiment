@@ -217,6 +217,33 @@ async function holdingProxy(target: URL) {
   };
 }
 
+test('each change in the edit form notice can be dismissed on its own', async ({ browser, baseURL }) => {
+  const alice = await open(browser, baseURL!, 'Alice Martin', `/customers/${id}/edit`);
+  const bob = await open(browser, baseURL!, 'Bob Keller', `/customers/${id}`);
+  pages = [alice, bob];
+  await expect(input(alice, 'phone')).toHaveValue('1');
+  await input(alice, 'phone').fill('mine');
+  const patch = async (changes: Record<string, string>) =>
+    expect((await bob.request.patch(`/api/customers/${id}`, { data: { changes } })).ok()).toBe(true);
+  const row = (key: string) => alice.getByTestId(`notice-${key}`);
+  await patch({ phone: '2', lastName: 'Bob last' });
+  await expect(row('lastName')).toBeVisible();
+
+  await row('phone').getByTestId('dismiss-change').click();
+  await expect(row('phone')).toHaveCount(0);
+  await expect(row('lastName')).toBeVisible();
+  await expect(input(alice, 'phone')).toHaveValue('mine'); // dismissing changes nothing in the form
+  await row('lastName').getByTestId('dismiss-change').click();
+  await expect(alice.getByTestId('change-notice')).toHaveCount(0);
+
+  await patch({ phone: '3' }); // a new change to a dismissed field
+  await expect(row('phone')).toContainText('to 3');
+  await expect(row('lastName')).toHaveCount(0);
+  await row('phone').getByTestId('dismiss-change').click();
+  await alice.getByTestId('btn-save').click(); // and a clash still names who
+  await expect(alice.getByTestId('conflict-phone')).toContainText('Bob Keller changed this to 3');
+});
+
 for (const via of ['directly', 'through a proxy that holds connections open'])
   test(`both edit, then leave in every way, ${via}: nobody stays listed`, async ({ browser, baseURL }) => {
     const proxy = via === 'directly' ? undefined : await holdingProxy(new URL(baseURL!));
