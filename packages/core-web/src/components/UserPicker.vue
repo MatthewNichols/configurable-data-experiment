@@ -69,5 +69,5 @@ watch(() => route.path, refresh);
 </template>
 
 <style scoped>
-.user-picker { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; font-size: 0.85rem; }
+.user-picker { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
 </style>

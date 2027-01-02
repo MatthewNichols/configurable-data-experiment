@@ -9,9 +9,11 @@ import EditingNow from '../components/EditingNow.vue';
 import EditNotice from '../components/EditNotice.vue';
 import FieldDisplay from '../components/FieldDisplay.vue';
 import FieldEditor from '../components/FieldEditor.vue';
+import { useAutosave } from '../lib/autosave.ts';
 import { useCde } from '../lib/context.ts';
 import { withValue } from '../lib/fields.ts';
 import { useLiveRecord } from '../lib/live.ts';
+import { editOptions } from '../lib/options.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -31,6 +33,12 @@ const others = computed(() => live?.others.value ?? []);
 /** each field's value when this edit started: what we send as `base`, so the server can spot clashes */
 const base = ref<Record<string, unknown>>({});
 const conflicts = ref<FieldConflicts>({});
+// a new record has nothing to save field by field until it exists
+const autosaving = computed(() => !!id.value && editOptions.autosave);
+const autosave =
+  live && id.value
+    ? useAutosave({ enabled: autosaving, entity: entity.value, id: id.value, form, base, errors, conflicts, others: live.others, saved: (rec) => (title.value = recordTitle(entity.value, rec)) })
+    : undefined;
 
 const editable = computed(() => entity.value.fields.filter((f) => !f.readOnly));
 const sections = computed(() =>
@@ -53,7 +61,9 @@ function value(key: string) {
   return getFieldValue(form.value, entity.value.fields.find((f) => f.key === key)!);
 }
 function update(key: string, v: unknown) {
-  setFieldValue(form.value, entity.value.fields.find((f) => f.key === key)!, v);
+  const field = entity.value.fields.find((f) => f.key === key)!;
+  setFieldValue(form.value, field, v);
+  autosave?.changed(field);
 }
 
 /** Put someone else's value in the form, replacing whatever was there. */
@@ -66,6 +76,7 @@ function useTheirs(key: string, theirs: unknown) {
 function keepMine(key: string) {
   base.value[key] = conflicts.value[key].current; // we have now seen their value, so saving over it is deliberate
   delete conflicts.value[key];
+  if (autosaving.value) void autosave?.leave();
 }
 /** who last changed this field while the form was open, if we saw it happen */
 const changedBy = (key: string) => others.value.findLast((e) => key in e.changes)?.user?.name ?? 'Someone else';
@@ -89,7 +100,18 @@ function cancel() {
   else router.replace(`/${entity.value.path}`);
 }
 
+/** Stays if something could not be saved, so it can be fixed or given up deliberately. */
+async function done() {
+  await autosave!.leave();
+  if (!autosave!.unsaved.value.length) cancel();
+}
+function leaveUnsaved() {
+  autosave!.discard();
+  cancel();
+}
+
 async function save() {
+  if (autosaving.value) return void autosave!.leave(); // Enter in a field
   errors.value = {};
   const parsed = schema.value.safeParse(form.value);
   if (!parsed.success) {
@@ -128,7 +150,7 @@ async function save() {
           {{ s.label }} <span v-if="s.module" class="module-badge">module: {{ s.module }}</span>
         </h2>
         <div class="form-grid">
-          <div v-for="f in s.fields" :key="f.key">
+          <div v-for="f in s.fields" :key="f.key" @focusout="autosaving && autosave?.leave()">
             <FieldEditor :field="f" :error="errors[f.key]" :model-value="value(f.key)" @update:model-value="(v) => update(f.key, v)" />
             <div v-if="conflicts[f.key]" class="conflict" :data-testid="`conflict-${f.key}`">
               {{ changedBy(f.key) }} changed this to <FieldDisplay :entity="entity" :field="f" :record="withValue(form, f, conflicts[f.key].current)" plain />
@@ -141,14 +163,24 @@ async function save() {
         </div>
       </section>
       <div class="page-header">
-        <span style="flex: 1" />
-        <Button label="Cancel" severity="secondary" text data-testid="btn-cancel" @click="cancel" />
-        <Button type="submit" label="Save" icon="pi pi-check" :loading="saving" data-testid="btn-save" />
+        <!-- mousedown.prevent: leaving a field can remove its error and move the button from under the click -->
+        <template v-if="autosaving && autosave">
+          <span class="status" :class="autosave.blocked.value ? 'blocked' : 'muted'" role="status" data-testid="autosave-status">{{ autosave.status.value }}</span>
+          <Button v-if="autosave.blocked.value" label="Leave without saving these" severity="secondary" text data-testid="btn-leave-unsaved" @mousedown.prevent @click="leaveUnsaved" />
+          <Button label="Done" icon="pi pi-check" data-testid="btn-done" @mousedown.prevent @click="done" />
+        </template>
+        <template v-else>
+          <span style="flex: 1" />
+          <Button label="Cancel" severity="secondary" text data-testid="btn-cancel" @click="cancel" />
+          <Button type="submit" label="Save" icon="pi pi-check" :loading="saving" data-testid="btn-save" />
+        </template>
       </div>
     </form>
   </div>
 </template>
 
 <style scoped>
+.status { flex: 1; text-align: right; font-size: 0.9rem; }
+.status.blocked { color: var(--p-red-600); }
 .conflict { margin-top: 0.35rem; padding: 0.4rem 0.6rem; border-left: 3px solid var(--p-orange-400); background: var(--p-orange-50); font-size: 0.85rem; }
 </style>

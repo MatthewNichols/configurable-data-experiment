@@ -1,0 +1,118 @@
+import { expect, test, type Page } from '@playwright/test';
+import { apiCreate, loadRegistry, sampleInput } from '../src/e2e.ts';
+
+const entity = loadRegistry().entities.Customer;
+const input = (page: Page, key: string) => page.getByTestId(`field-${key}`).locator('input');
+const status = (page: Page) => page.getByTestId('autosave-status');
+
+async function setAutosave(page: Page, on: boolean) {
+  await page.getByTestId('btn-edit-options').click();
+  const toggle = page.getByRole('switch', { name: 'Auto save' });
+  await expect(toggle).toBeChecked({ checked: !on });
+  await page.getByTestId('opt-autosave').click();
+  await expect(toggle).toBeChecked({ checked: on });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+let id: string;
+const saved = async (page: Page) => (await page.request.get(`/api/customers/${id}`)).json();
+const expectSaved = (page: Page, values: Record<string, unknown>) => expect.poll(() => saved(page)).toMatchObject(values);
+/** someone else, in another browser */
+const other = async (page: Page, changes: Record<string, unknown>) =>
+  expect((await page.request.patch(`/api/customers/${id}`, { data: { changes } })).ok()).toBe(true);
+
+test.beforeEach(async ({ request }) => {
+  id = (await apiCreate(request, entity, { ...sampleInput(entity), firstName: 'Start', lastName: 'Start', phone: '1' })).id;
+});
+
+test('auto save is off until chosen, is remembered, and swaps the buttons', async ({ page }) => {
+  await page.goto(`/customers/${id}/edit`);
+  await expect(input(page, 'phone')).toHaveValue('1');
+  await expect(page.getByTestId('btn-save')).toBeVisible();
+  await expect(page.getByTestId('btn-done')).toHaveCount(0);
+
+  await input(page, 'phone').fill('2'); // typed before turning it on
+  await setAutosave(page, true);
+  for (const b of ['btn-save', 'btn-cancel']) await expect(page.getByTestId(b)).toHaveCount(0);
+  await expectSaved(page, { phone: '2' });
+
+  await page.reload();
+  await expect(page.getByTestId('btn-done')).toBeVisible();
+  await page.goto('/customers/new'); // nothing to save into yet
+  await expect(page.getByTestId('btn-save')).toBeVisible();
+
+  await page.goto(`/customers/${id}/edit`);
+  await expect(input(page, 'phone')).toHaveValue('2');
+  await setAutosave(page, false);
+  await expect(page.getByTestId('btn-save')).toBeVisible();
+  await input(page, 'phone').fill('3');
+  await input(page, 'email').focus();
+  await page.waitForTimeout(1500);
+  expect((await saved(page)).phone).toBe('2');
+});
+
+test('fields save one by one, and an invalid one holds back only itself', async ({ page }) => {
+  await page.goto(`/customers/${id}/edit`);
+  await expect(input(page, 'phone')).toHaveValue('1');
+  await setAutosave(page, true);
+
+  const patches: string[][] = [];
+  page.on('request', (r) => r.method() === 'PATCH' && patches.push(Object.keys(r.postDataJSON().changes)));
+  await input(page, 'phone').fill('2');
+  await expectSaved(page, { phone: '2' }); // after a pause, still in the field
+  await expect(status(page)).toHaveText('All changes saved');
+
+  await input(page, 'lastName').fill('');
+  await input(page, 'firstName').fill('New first');
+  await input(page, 'phone').focus();
+  await expectSaved(page, { firstName: 'New first', lastName: 'Start' });
+  await expect(page.getByTestId('error-lastName')).toHaveText('Required');
+  expect(patches).toEqual([['phone'], ['firstName']]);
+
+  await page.getByTestId('btn-done').click();
+  await expect(status(page)).toHaveText('Some changes are not saved yet');
+  await expect(page).toHaveURL(/\/edit$/);
+  await input(page, 'lastName').fill('New last');
+  await page.getByTestId('btn-done').click(); // without waiting for the pause
+  await expect(page).toHaveURL(new RegExp(`/customers/${id}$`));
+  await expect(page.getByTestId('detail-lastName')).toContainText('New last');
+
+  // leaving any other way saves too, and giving up is possible
+  await page.getByTestId('btn-edit').click();
+  await expect(input(page, 'phone')).toHaveValue('2');
+  await input(page, 'phone').fill('3');
+  await page.getByTestId('nav-/customers').click();
+  await expect(page).toHaveURL(/\/customers$/);
+  await expectSaved(page, { phone: '3' });
+  await page.goto(`/customers/${id}/edit`);
+  await expect(input(page, 'phone')).toHaveValue('3');
+  await input(page, 'lastName').fill('');
+  await page.getByTestId('btn-done').click();
+  await page.getByTestId('btn-leave-unsaved').click();
+  await expect(page).toHaveURL(new RegExp(`/customers/${id}$`));
+  await expectSaved(page, { lastName: 'New last' });
+});
+
+test('a clash holds back that field until it is settled', async ({ page }) => {
+  await page.goto(`/customers/${id}/edit`);
+  await expect(input(page, 'phone')).toHaveValue('1');
+  await setAutosave(page, true);
+  await other(page, { phone: '2' });
+  await expect(page.getByTestId('notice-phone')).toContainText('to 2');
+
+  await input(page, 'phone').fill('3');
+  await input(page, 'email').fill('mine@example.com');
+  await expect(page.getByTestId('conflict-phone')).toContainText('changed this to 2');
+  await expectSaved(page, { phone: '2', email: 'mine@example.com' });
+  await page.getByTestId('conflict-phone').getByTestId('keep-mine').click();
+  await expectSaved(page, { phone: '3' });
+  await expect(page.getByTestId('notice-phone')).toHaveCount(0); // theirs is no longer the current value
+
+  await other(page, { phone: '4' });
+  await page.getByTestId('notice-phone').getByTestId('use-value').click();
+  await expect(input(page, 'phone')).toHaveValue('4');
+  await input(page, 'phone').fill('5'); // no clash: we took theirs first
+  await expectSaved(page, { phone: '5' });
+  await expect(page.getByTestId('conflict-phone')).toHaveCount(0);
+});

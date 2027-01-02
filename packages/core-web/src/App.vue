@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import Toast from 'primevue/toast';
 import ConfirmDialog from 'primevue/confirmdialog';
+import EditOptions from './components/EditOptions.vue';
 import UserPicker from './components/UserPicker.vue';
 import { useCde } from './lib/context.ts';
 
@@ -34,7 +35,10 @@ const isActive = (to: string) => (to === '/' ? route.path === '/' : route.path.s
         <i :class="item.icon ?? 'pi pi-circle'" /> {{ item.label }}
       </RouterLink>
     </nav>
-    <UserPicker />
+    <div class="tools">
+      <UserPicker />
+      <EditOptions />
+    </div>
   </header>
   <main>
     <RouterView :key="$route.fullPath.split('?')[0]" />
@@ -61,5 +65,6 @@ nav { display: flex; gap: 0.25rem; flex-wrap: wrap; }
 nav a { color: inherit; padding: 0.45rem 0.8rem; border-radius: 8px; opacity: 0.85; display: flex; gap: 0.4rem; align-items: center; }
 nav a:hover { text-decoration: none; background: rgb(255 255 255 / 0.12); opacity: 1; }
 nav a.active { background: rgb(255 255 255 / 0.2); opacity: 1; font-weight: 600; }
+.tools { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; flex-wrap: wrap; }
 .footer { text-align: center; font-size: 0.8rem; padding: 1rem; }
 </style>

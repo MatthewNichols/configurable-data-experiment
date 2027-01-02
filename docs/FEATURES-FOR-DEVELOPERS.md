@@ -122,6 +122,16 @@ once. `useLiveRecord(entity, id, { editing: true })` lists your page, and the
 in every 30 seconds, so one that crashes or loses its network is dropped after about three minutes. None of this relies
 on the connection closing, because proxies such as VS Code's port forwarding can hold it open.
 
+**Auto save is optional.** "Edit options" in the top bar turns it on for the browser (`localStorage`), and the edit form
+then shows "Done" instead of "Cancel" and "Save". New records still need "Save".
+
+- **When:** choices save at once, and text after a one-second pause or on leaving the field. Numbers and dates wait until
+  the field is left, because a half-typed one is a valid but wrong value.
+- **What is held back:** only a field that is invalid, rejected by a `beforeSave` hook, or changed by someone else too.
+  The others keep saving. "Done" stays on the form while something is unsaved.
+- **For hooks:** expect many small saves, each with the complete merged record. A rule that needs two fields changed
+  together can only pass once both are filled in.
+
 Without Vue, use `subscribeToChanges` from `@cde/sdk/web`. Some limits to know about:
 
 - Only entity saves are announced. Module-owned tables, such as service records, are not.
