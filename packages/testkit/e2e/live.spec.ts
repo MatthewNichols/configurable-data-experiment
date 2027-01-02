@@ -71,7 +71,7 @@ test('a changed field is highlighted until dismissed', async ({ browser, baseURL
   await expect(mark).toHaveText(/was\s+4$/);
 });
 
-test('the edit form offers the value someone else saved', async ({ browser, baseURL }) => {
+test('the edit form fills in untouched fields and offers values for the others', async ({ browser, baseURL }) => {
   const alice = await open(browser, baseURL!, 'Alice Martin', `/customers/${id}/edit`);
   const bob = await open(browser, baseURL!, 'Bob Keller', `/customers/${id}`);
   pages = [alice, bob];
@@ -86,19 +86,23 @@ test('the edit form offers the value someone else saved', async ({ browser, base
   const lastName = alice.getByTestId('notice-lastName');
   await expect(phone).toContainText(`Bob Keller changed ${label('phone')} to 2`);
   await expect(lastName).toContainText('to Bob last');
-  await expect(input(alice, 'phone')).toHaveValue('1'); // nothing moves until she asks
-  await expect(input(alice, 'lastName')).toHaveValue('Alice last');
-
-  await phone.getByTestId('use-value').click();
-  await expect(input(alice, 'phone')).toHaveValue('2');
+  await expect(input(alice, 'phone')).toHaveValue('2'); // she had not touched it
+  await expect(alice.getByTestId('filled-phone')).toHaveCount(1);
   await expect(phone.getByTestId('use-value')).toHaveCount(0);
+  await expect(input(alice, 'lastName')).toHaveValue('Alice last'); // she had
+  await expect(alice.getByTestId('filled-lastName')).toHaveCount(0);
   await lastName.getByTestId('use-value').click(); // replaces what she typed
   await expect(input(alice, 'lastName')).toHaveValue('Bob last');
   await expect(input(alice, 'email')).toHaveValue('alice-typed@example.com');
 
-  await patch({ phone: '3' }); // changed again: offered again
+  await input(alice, 'phone').focus(); // now it must not change under her hands
+  await expect(alice.getByTestId('filled-phone')).toHaveCount(0);
+  await patch({ phone: '3' });
   await expect(phone).toContainText('to 3');
-  await phone.getByTestId('use-value').click();
+  await expect(phone.getByTestId('use-value')).toBeVisible();
+  await expect(input(alice, 'phone')).toHaveValue('2');
+  await input(alice, 'email').focus(); // left without typing, so it catches up
+  await expect(input(alice, 'phone')).toHaveValue('3');
   await alice.getByTestId('btn-save').click();
   await expect(alice).toHaveURL(new RegExp(`/customers/${id}$`)); // no conflict
   const saved = await (await alice.request.get(`/api/customers/${id}`)).json();
@@ -111,13 +115,13 @@ test('edits of different fields merge; a clash asks, field by field', async ({ b
   pages = [alice, bob];
   for (const p of pages) await expect(input(p, 'phone')).toHaveValue('1');
 
+  await input(alice, 'email').fill('alice-was-here@example.com'); // only Alice
+  await input(alice, 'firstName').fill('Alice first'); // both
+  await input(alice, 'lastName').fill('Alice last'); // both
   for (const key of ['firstName', 'lastName', 'phone']) await input(bob, key).fill(`9 Bob ${key}`);
   await bob.getByTestId('btn-save').click();
   await expect(alice.getByTestId('change-notice')).toContainText('Bob Keller changed');
 
-  await input(alice, 'email').fill('alice-was-here@example.com'); // only Alice
-  await input(alice, 'firstName').fill('Alice first'); // both
-  await input(alice, 'lastName').fill('Alice last'); // both
   await alice.getByTestId('btn-save').click();
   await expect(alice.getByTestId('conflict-firstName')).toContainText('Bob Keller changed this to 9 Bob firstName');
   await expect(alice.getByTestId('conflict-phone')).toHaveCount(0);
@@ -140,6 +144,7 @@ test('the edit form shows who else is editing, while they are', async ({ browser
   const seenBy = (page: Page) => page.getByTestId('editing-now');
   await expect(input(alice, 'phone')).toHaveValue('1');
   await expect(seenBy(alice)).toHaveCount(0); // Bob is only looking
+  await expect(seenBy(bob)).toHaveText('Alice Martin is editing'); // and knows before he clicks Edit
 
   await bob.getByTestId('btn-edit').click();
   await expect(seenBy(alice)).toHaveText('Bob Keller is also editing');
@@ -159,8 +164,11 @@ test('the edit form shows who else is editing, while they are', async ({ browser
   await input(bob, 'phone').fill('2');
   await bob.getByTestId('btn-save').click();
   await expect(seenBy(alice)).toHaveCount(0);
+  await expect(seenBy(bob)).toHaveText('Alice Martin is editing');
 
   const secondTab = await alice.context().newPage();
+  await secondTab.goto(`/customers/${id}`);
+  await expect(seenBy(secondTab)).toHaveText('You are editing this in another tab');
   await secondTab.goto(edit);
   await expect(seenBy(alice)).toHaveText('You are also editing this in another tab');
 });
@@ -208,6 +216,53 @@ async function holdingProxy(target: URL) {
     },
   };
 }
+
+test('each change in the edit form notice can be dismissed on its own', async ({ browser, baseURL }) => {
+  const alice = await open(browser, baseURL!, 'Alice Martin', `/customers/${id}/edit`);
+  const bob = await open(browser, baseURL!, 'Bob Keller', `/customers/${id}`);
+  pages = [alice, bob];
+  await expect(input(alice, 'phone')).toHaveValue('1');
+  await input(alice, 'phone').fill('mine');
+  const patch = async (changes: Record<string, string>) =>
+    expect((await bob.request.patch(`/api/customers/${id}`, { data: { changes } })).ok()).toBe(true);
+  const row = (key: string) => alice.getByTestId(`notice-${key}`);
+  await patch({ phone: '2', lastName: 'Bob last' });
+  await expect(row('lastName')).toBeVisible();
+
+  /** true if the element was seen part-way faded before it went */
+  const fades = (selector: string) =>
+    alice.evaluate(
+      (sel) =>
+        new Promise<boolean>((done) => {
+          let partly = false;
+          const look = () => {
+            const el = document.querySelector(sel);
+            if (!el) return done(partly);
+            const opacity = Number(getComputedStyle(el).opacity);
+            if (opacity > 0.05 && opacity < 0.95) partly = true;
+            requestAnimationFrame(look);
+          };
+          look();
+        }),
+      selector,
+    );
+  const phoneFades = fades('[data-testid="notice-phone"]');
+  await row('phone').getByTestId('dismiss-change').click();
+  expect(await phoneFades).toBe(true);
+  await expect(row('lastName')).toBeVisible();
+  await expect(input(alice, 'phone')).toHaveValue('mine'); // dismissing changes nothing in the form
+  const allFades = fades('div:has(> [data-testid="change-notice"])');
+  await row('lastName').getByTestId('dismiss-change').click(); // the last one takes the message with it
+  expect(await allFades).toBe(true);
+  await expect(alice.getByTestId('change-notice')).toHaveCount(0);
+
+  await patch({ phone: '3' }); // a new change to a dismissed field
+  await expect(row('phone')).toContainText('to 3');
+  await expect(row('lastName')).toHaveCount(0);
+  await row('phone').getByTestId('dismiss-change').click();
+  await alice.getByTestId('btn-save').click(); // and a clash still names who
+  await expect(alice.getByTestId('conflict-phone')).toContainText('Bob Keller changed this to 3');
+});
 
 for (const via of ['directly', 'through a proxy that holds connections open'])
   test(`both edit, then leave in every way, ${via}: nobody stays listed`, async ({ browser, baseURL }) => {

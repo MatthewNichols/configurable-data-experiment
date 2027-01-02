@@ -68,3 +68,35 @@ test('garage detail is the fleet module page: occupancy, its cars only, guarded 
   await expect(page.getByTestId('section-fleet')).toBeVisible();
   await expect(page.getByTestId('detail-fleet.garage')).toContainText('E2E yard');
 });
+
+test('auto save: a field the server rejects does not hold back the others, and numbers wait until left', async ({ page, request }) => {
+  const Car = registry.entities.Car;
+  const rec = sampleInput(Car);
+  Object.assign(rec.ext!.fleet, { fleetNumber: 'GX-0042', odometer: 1000 });
+  delete (rec.ext!.fleet as Record<string, unknown>).garage;
+  const { id } = await apiCreate(request, Car, rec);
+  const fleet = async () => (await (await request.get(`/api/cars/${id}`)).json());
+  const field = (key: string) => page.getByTestId(`field-${key}`).locator('input');
+  await page.addInitScript(() => localStorage.setItem('cde.editOptions', '{"autosave":true}'));
+  await page.goto(`/cars/${id}/edit`);
+  await expect(field('fleet.odometer')).toHaveValue('1000');
+
+  await field('fleet.odometer').fill('15000');
+  await page.waitForTimeout(1500);
+  expect((await fleet()).ext.fleet.odometer).toBe(1000); // could still be half typed, and could not be lowered again
+  await field('make').focus();
+  await expect.poll(async () => (await fleet()).ext.fleet.odometer).toBe(15000);
+
+  await field('fleet.odometer').fill('5');
+  await field('make').fill('Saab');
+  await field('model').focus();
+  await expect(page.getByTestId('error-fleet.odometer')).toContainText('cannot go backwards');
+  await expect.poll(async () => (await fleet()).make).toBe('Saab');
+
+  await field('fleet.odometer').fill('15000');
+  await field('fleet.fleetNumber').fill('gx 0043');
+  await field('model').focus();
+  await expect(field('fleet.fleetNumber')).toHaveValue('GX-0043'); // as the hook stored it
+  await expect(page.getByTestId('error-fleet.odometer')).toHaveCount(0);
+  await expect(page.getByTestId('autosave-status')).toHaveText('All changes saved');
+});

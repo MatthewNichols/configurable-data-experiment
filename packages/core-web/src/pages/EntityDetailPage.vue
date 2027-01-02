@@ -13,6 +13,7 @@ import { apiFetch } from '@cde/sdk/web';
 import { recordTitle } from '@cde/sdk';
 import ChangeHighlight from '../components/ChangeHighlight.vue';
 import ChangeNotice from '../components/ChangeNotice.vue';
+import EditingNow from '../components/EditingNow.vue';
 import EntityTable from '../components/EntityTable.vue';
 import FieldDisplay from '../components/FieldDisplay.vue';
 import ModuleSlot from '../components/ModuleSlot.vue';
@@ -25,7 +26,7 @@ const confirm = useConfirm();
 const toast = useToast();
 const { registry, entityByPath, slot } = useCde();
 const entity = computed(() => entityByPath(String(route.params.entity))!);
-const { record, others, load } = useLiveRecord(entity.value, String(route.params.id));
+const { record, others, editors, load } = useLiveRecord(entity.value, String(route.params.id));
 onMounted(load);
 
 const sections = computed(() =>
@@ -63,6 +64,7 @@ function remove() {
   <div v-if="record" class="page">
     <div class="page-header">
       <h1 data-testid="record-title">{{ recordTitle(entity, record) }}</h1>
+      <EditingNow :editors="editors" />
       <RouterLink :to="`/${entity.path}/${record.id}/edit`"><Button label="Edit" icon="pi pi-pencil" severity="secondary" data-testid="btn-edit" /></RouterLink>
       <Button label="Delete" icon="pi pi-trash" severity="danger" outlined data-testid="btn-delete" @click="remove" />
     </div>

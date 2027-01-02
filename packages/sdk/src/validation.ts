@@ -34,7 +34,12 @@ export function fieldSchema(field: RegistryField): z.ZodType {
       s = z.uuid();
       break;
   }
-  return field.required ? z.preprocess(emptyToNull, s) : z.preprocess(emptyToNull, s.nullable().optional());
+  if (!field.required) return z.preprocess(emptyToNull, s.nullable().optional());
+  return z.preprocess((v, ctx) => {
+    if (v !== null && v !== undefined && v !== '') return v;
+    ctx.addIssue({ code: 'custom', message: 'Required' });
+    return z.NEVER;
+  }, s);
 }
 
 /**

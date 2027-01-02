@@ -5,7 +5,7 @@ data per entity (**Customer**, **Car**, **User**) that each customer install can
 business rules — **without forking the core**. Every customer gets their own install (single-tenant), packaged
 as its own Docker image + Compose stack.
 
-See [plan-docs/phase-1.md](plan-docs/phase-1.md) for the plan and [docs/findings.md](docs/findings.md) for what we learned.
+See [docs/findings.md](docs/findings.md) for what we learned and [docs/FEATURES-FOR-DEVELOPERS.md](docs/FEATURES-FOR-DEVELOPERS.md) for how it works now.
 
 See [docs/](docs/) for more details.  
 

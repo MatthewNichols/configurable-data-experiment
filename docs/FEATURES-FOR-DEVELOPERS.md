@@ -113,14 +113,26 @@ const { record, others, deleted } = useLiveRecord(entity, id);
 The generic detail page also highlights each changed field, with the person's name and the earlier value, until the
 notice is dismissed. To do the same on a custom page, wrap each field in `ChangeHighlight` and pass it `others`.
 
-On the edit form, the notice lists each field someone else changed with its new value, and "Use this value" puts that
-value in the form. Ignoring it is safe: a field you have not edited is never sent, so their change stands.
+On the edit form, fields you have not edited fill in with other people's changes as they arrive, and stay tinted until
+you visit them. Fields you have edited, and the one you are in, are left alone: the notice lists each change with its
+new value, and "Use this value" puts that value in the form. Turning off "Auto fill" under "Edit options" offers every
+change that way instead. Each line can be dismissed, or "Auto dismiss" removes it after a chosen number of seconds.
 
-**The edit form shows who else is editing.** Saving, cancelling or closing the tab takes a page off the list at
+**The detail page and edit form show who is editing.** Saving, cancelling or closing the tab takes a page off the list at
 once. `useLiveRecord(entity, id, { editing: true })` lists your page, and the
 `editors` it returns are the other pages; show them with `EditingNow`. Pages report
 in every 30 seconds, so one that crashes or loses its network is dropped after about three minutes. None of this relies
 on the connection closing, because proxies such as VS Code's port forwarding can hold it open.
+
+**Auto save is optional.** "Edit options" in the top bar turns it on for the browser (`localStorage`), and the edit form
+then shows "Done" instead of "Cancel" and "Save". New records still need "Save".
+
+- **When:** choices save at once, and text after a one-second pause or on leaving the field. Numbers and dates wait until
+  the field is left, because a half-typed one is a valid but wrong value.
+- **What is held back:** only a field that is invalid, rejected by a `beforeSave` hook, or changed by someone else too.
+  The others keep saving. "Done" stays on the form while something is unsaved.
+- **For hooks:** expect many small saves, each with the complete merged record. A rule that needs two fields changed
+  together can only pass once both are filled in.
 
 Without Vue, use `subscribeToChanges` from `@cde/sdk/web`. Some limits to know about:
 

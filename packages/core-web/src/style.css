@@ -26,3 +26,9 @@ dl.values dd { margin: 0.15rem 0 0; }
 .range { display: flex; gap: 0.35rem; }
 .range > * { flex: 1; min-width: 0; }
 .clickable-rows tbody tr { cursor: pointer; }
+/* dismissed messages */
+.fade-leave-active { transition: opacity 0.3s ease; pointer-events: none; }
+.fade-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .fade-leave-active { transition: none; }
+}

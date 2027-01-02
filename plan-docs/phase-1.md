@@ -1,5 +1,8 @@
 # Plan: Configurable-data POC (Node/Express/Prisma/Vue/Postgres)
 
+> **Historical.** This is the original plan, kept for the reasoning behind it. It does not describe the current system.
+> For that, see the [findings](../docs/findings.md) and [features for developers](../docs/FEATURES-FOR-DEVELOPERS.md).
+
 ## Context
 The repo is empty apart from a README. The goal is a POC showing that one core app (entities **Customer** and **Car**) can be installed per customer (single-tenant, one install each) and extended with extra data, UI and search **without forking the core**. Per-customer code (backend, frontend, tests) is allowed, as long as it plugs in through a defined contract. Docker Compose packages each customer's build.
 
