@@ -110,6 +110,9 @@ import { ChangeNotice, useLiveRecord } from '@cde/core-web/ui';
 const { record, others, deleted } = useLiveRecord(entity, id);
 ```
 
+The generic detail page also highlights each changed field, with the person's name and the earlier value, until the
+notice is dismissed. To do the same on a custom page, wrap each field in `ChangeHighlight` and pass it `others`.
+
 Without Vue, use `subscribeToChanges` from `@cde/sdk/web`. Some limits to know about:
 
 - Only entity saves are announced. Module-owned tables, such as service records, are not.

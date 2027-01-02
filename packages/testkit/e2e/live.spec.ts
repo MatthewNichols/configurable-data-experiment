@@ -43,6 +43,33 @@ test('an open record shows who changed what, without a reload', async ({ browser
   await expect(alice.getByTestId('change-notice')).toContainText('Bob Keller deleted this');
 });
 
+test('a changed field is highlighted until dismissed', async ({ browser, baseURL }) => {
+  const alice = await open(browser, baseURL!, 'Alice Martin', `/customers/${id}`);
+  const bob = await open(browser, baseURL!, 'Bob Keller', `/customers/${id}`);
+  pages = [alice, bob];
+  const patch = async (phone: string) =>
+    expect((await bob.request.patch(`/api/customers/${id}`, { data: { changes: { phone } } })).ok()).toBe(true);
+  const mark = alice.getByTestId('changed-phone');
+
+  await expect(alice.getByTestId('detail-phone')).toContainText('1');
+  await patch('2');
+  await expect(mark).toHaveText(/Bob Keller changed this, was\s+1$/);
+  await expect(alice.locator('[data-testid^="changed-"]')).toHaveCount(1);
+  await patch('3');
+  await expect(alice.getByTestId('detail-phone')).toContainText('3');
+  await expect(mark).toHaveText(/was\s+1$/); // still what Alice first saw
+  await patch('1');
+  await expect(mark).toHaveCount(0); // back to what she saw
+
+  await patch('4');
+  await expect(mark).toBeVisible();
+  await alice.getByTestId('change-notice').getByRole('button').click();
+  await expect(mark).toHaveCount(0);
+  await expect(alice.getByTestId('change-notice')).toHaveCount(0);
+  await patch('5');
+  await expect(mark).toHaveText(/was\s+4$/);
+});
+
 test('edits of different fields merge; a clash asks, field by field', async ({ browser, baseURL }) => {
   const alice = await open(browser, baseURL!, 'Alice Martin', `/customers/${id}/edit`);
   const bob = await open(browser, baseURL!, 'Bob Keller', `/customers/${id}/edit`);

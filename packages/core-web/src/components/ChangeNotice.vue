@@ -4,7 +4,8 @@ import Message from 'primevue/message';
 import type { ChangeEvent, RegistryEntity } from '@cde/sdk';
 
 /** Baseline notice of other people's changes: one line per person, e.g. "Bob changed Colour, Year". */
-const props = defineProps<{ entity: RegistryEntity; events: ChangeEvent[] }>();
+const props = defineProps<{ entity: RegistryEntity; events: ChangeEvent[]; dismissible?: boolean }>();
+defineEmits<{ dismiss: [] }>();
 
 const lines = computed(() => {
   const byUser = new Map<string, { name: string; fields: Set<string>; deleted: boolean }>();
@@ -22,7 +23,7 @@ const lines = computed(() => {
 </script>
 
 <template>
-  <Message v-if="lines.length" severity="info" data-testid="change-notice" style="margin-bottom: 1rem">
+  <Message v-if="lines.length" severity="info" :closable="dismissible" data-testid="change-notice" style="margin-bottom: 1rem" @close="$emit('dismiss')">
     <div v-for="l in lines" :key="l">{{ l }}</div>
   </Message>
 </template>
