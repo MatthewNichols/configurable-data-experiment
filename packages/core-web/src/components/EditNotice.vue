@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Message from 'primevue/message';
 import { getFieldValue, sameValue, type ChangeEvent, type EntityRecord, type RegistryEntity, type RegistryField } from '@cde/sdk';
 import FieldDisplay from './FieldDisplay.vue';
 import { withValue } from '../lib/fields.ts';
+import { editOptions } from '../lib/options.ts';
 
 /**
  * Other people's changes while a record is being edited: one line per field with its new value, and
@@ -32,10 +33,32 @@ const rows = computed(() => {
     inForm: sameValue(getFieldValue(props.form, r.field), r.value),
   }));
 });
+
+// Auto dismiss. Each change gets the full wait, counted again when the setting changes. Pointing at the
+// message holds it, so that a line cannot vanish, and the next one move up, just as it is clicked.
+const pointing = ref(false);
+const wait = computed(() => (editOptions.autodismiss && !pointing.value ? editOptions.dismissSeconds * 1000 : 0));
+const timers = new Map<string, { event: ChangeEvent; timer: ReturnType<typeof setTimeout> }>();
+function stop(key: string) {
+  clearTimeout(timers.get(key)?.timer);
+  timers.delete(key);
+}
+watch(
+  [rows, wait],
+  ([now, ms], [, before]) => {
+    if (!now.length) pointing.value = false; // the message is gone, so the pointer never "leaves" it
+    for (const [key, { event }] of timers) if (ms !== before || !now.some((r) => r.event === event && r.field.key === key)) stop(key);
+    if (!ms) return;
+    for (const { field, event } of now)
+      if (!timers.has(field.key)) timers.set(field.key, { event, timer: setTimeout(() => dismissed.value.set(field.key, event), ms) });
+  },
+  { immediate: true },
+);
+onScopeDispose(() => [...timers.keys()].forEach(stop));
 </script>
 
 <template>
-  <Message v-if="deletedBy || rows.length" severity="info" data-testid="change-notice" style="margin-bottom: 1rem">
+  <Message v-if="deletedBy || rows.length" severity="info" data-testid="change-notice" style="margin-bottom: 1rem" @mouseenter="pointing = true" @mouseleave="pointing = false">
     <div v-if="deletedBy">{{ deletedBy }} deleted this {{ entity.label.toLowerCase() }}</div>
     <template v-else>
       <div v-for="r in rows" :key="r.field.key" class="row" :data-testid="`notice-${r.field.key}`">

@@ -143,6 +143,44 @@ test('auto fill can be turned off, and catches up when turned on again', async (
   await expect(page.getByTestId('filled-email')).toHaveCount(1);
 });
 
+test('change messages can dismiss themselves after a chosen time', async ({ page }) => {
+  const seconds = page.getByTestId('opt-dismiss-seconds').locator('input');
+  const row = (key: string) => page.getByTestId(`notice-${key}`);
+  await page.goto(`/customers/${id}/edit`);
+  await expect(input(page, 'phone')).toHaveValue('1');
+  await other(page, { phone: '2' });
+  await expect(row('phone')).toBeVisible();
+
+  await page.getByTestId('btn-edit-options').click();
+  await expect(page.getByRole('switch', { name: 'Auto dismiss' })).not.toBeChecked();
+  await expect(seconds).toHaveValue('30');
+  await expect(seconds).toBeDisabled();
+  await page.getByTestId('opt-autodismiss').click();
+  await seconds.fill('3');
+  await seconds.press('Tab');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row('phone')).toHaveCount(0); // already there when it was turned on
+
+  await page.reload(); // remembered
+  await expect(input(page, 'phone')).toHaveValue('2');
+  await other(page, { phone: '3' });
+  await expect(row('phone')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await other(page, { lastName: 'Later' }); // has its own, later, time
+  await expect(row('lastName')).toBeVisible();
+  await expect(row('phone')).toHaveCount(0);
+  await expect(row('lastName')).toBeVisible();
+
+  await row('lastName').hover(); // held while pointed at
+  await page.waitForTimeout(4000);
+  await expect(row('lastName')).toBeVisible();
+  await page.getByTestId('field-phone').hover();
+  await expect(row('lastName')).toHaveCount(0);
+  await expect(input(page, 'lastName')).toHaveValue('Later'); // only the message goes
+});
+
 test('two people auto saving see each other in their forms', async ({ browser, baseURL }) => {
   const pages: Page[] = [];
   for (let i = 0; i < 2; i++) {

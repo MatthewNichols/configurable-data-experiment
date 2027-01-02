@@ -116,7 +116,7 @@ notice is dismissed. To do the same on a custom page, wrap each field in `Change
 On the edit form, fields you have not edited fill in with other people's changes as they arrive, and stay tinted until
 you visit them. Fields you have edited, and the one you are in, are left alone: the notice lists each change with its
 new value, and "Use this value" puts that value in the form. Turning off "Auto fill" under "Edit options" offers every
-change that way instead.
+change that way instead. Each line can be dismissed, or "Auto dismiss" removes it after a chosen number of seconds.
 
 **The detail page and edit form show who is editing.** Saving, cancelling or closing the tab takes a page off the list at
 once. `useLiveRecord(entity, id, { editing: true })` lists your page, and the
